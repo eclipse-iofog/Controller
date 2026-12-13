@@ -1,4 +1,10 @@
-# NATS access for applications and microservices
+---
+title: NATS access
+description: How the Controller creates NATS accounts, users and credentials for applications and microservices, and mounts them into containers.
+audience: operator
+---
+
+# NATS access
 
 Policy fields (`NatsAccountRule`, `NatsUserRule`) are in [nats-rules.md](nats-rules.md). This document is what Controller does with those rules when an application or microservice is created, updated, or deleted.
 
@@ -85,7 +91,7 @@ The agent then pulls the microservice spec (`microserviceList` or `microserviceC
 
 Clients present a user JWT. The server must already hold the account JWT, signed by the operator it trusts. Controller fills a full resolver directory. Server config is:
 
-```
+```text
 operator: <operator JWT>
 system_account: <SYS account public key>
 resolver: {
@@ -131,8 +137,8 @@ Creating the application with microservices in the same YAML still requires the 
 
 The account key does not change. Controller re-signs the account JWT with the new rule and keeps revocations. It then walks every microservice in the application:
 
-- `natsAccess: true` — re-issue the user JWT if that user's rule binding changed, and make sure the creds mount is still in place.
-- `natsAccess` off, but a user or creds mount still exists — revoke that user and detach the mount.
+- `natsAccess: true`: reissue the user JWT if that user's rule binding changed, and make sure the creds mount is still in place.
+- `natsAccess` off, but a user or creds mount still exists: revoke that user and detach the mount.
 
 Servers and agents that host this application receive the new account JWT through the resolver bundle.
 

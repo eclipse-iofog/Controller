@@ -1,9 +1,14 @@
-# Controller OIDC — operator configuration
+---
+title: OIDC configuration
+description: Configure Controller sign-in with the embedded OIDC issuer or an external identity provider. Modes, environment variables, login flows and HA notes.
+audience: operator
+---
 
-**Audience:** Platform operators and IdP administrators  
-**Release:** v3.8.0
+# OIDC configuration
 
-Controller v3.8 replaces Keycloak-specific integration with **generic OIDC**. User routes and operator WebSockets require Bearer JWTs validated via JWKS discovery. **Agent routes** (`/api/v3/agent/*`) keep fog-token auth — OIDC does not apply to field agents.
+The Controller signs users in with OpenID Connect, through its own embedded issuer or through your identity provider. This page lists the settings for both modes and describes the login flows. It is for operators and identity provider administrators.
+
+User routes and user WebSockets need a bearer JWT, which the Controller checks against the issuer's JWKS. Node routes (`/api/v3/agent/*`) use node tokens, and OIDC doesn't apply to them. Since v3.8 the Controller uses generic OIDC instead of a Keycloak-specific integration.
 
 ---
 
@@ -33,7 +38,7 @@ Canonical names map to `config.yaml` under `auth.*` (see `src/config/env-mapping
 | `AUTH_MODE` | both | Yes | `embedded` or `external` |
 | `CONTROLLER_PUBLIC_URL` | both | Yes | External URL; embedded issuer base |
 | `TRUST_PROXY` | both | When proxied | Honor forwarded headers |
-| `OIDC_ISSUER_URL` | external | Yes | Full issuer URL (e.g. `https://auth.example.com/realms/myrealm`) |
+| `OIDC_ISSUER_URL` | external | Yes | Full issuer URL, for example `https://auth.example.com/realms/myrealm` |
 | `OIDC_ISSUER_TLS_PATH_CA` | external | Private CA | PEM file for the issuer CA. Wins over the base64 key |
 | `OIDC_ISSUER_TLS_BASE64_CA` | external | Private CA | Base64 of the issuer CA PEM (or PEM bundle) |
 | `OIDC_CLIENT_ID` | both | Yes | Confidential API client (default embedded: `controller`) |
@@ -49,13 +54,13 @@ Canonical names map to `config.yaml` under `auth.*` (see `src/config/env-mapping
 | `OIDC_BOOTSTRAP_ADMIN_PASSWORD` | Initial admin password |
 | `AUTH_INSECURE_ALLOW_BOOTSTRAP_LOG` | Log bootstrap creds once (dev only; default off) |
 
-Bootstrap runs on startup when no admin exists, or **reconciles** when env credentials change (greenfield — old bootstrap user is replaced).
+Bootstrap runs at startup when no admin exists. When the bootstrap credentials change, the Controller replaces the old bootstrap user.
 
 ### Optional Console public client
 
 | Variable | Purpose |
 |----------|---------|
-| `OIDC_CONSOLE_CLIENT_ID` | Separate public OIDC client for future SPA-direct flows |
+| `OIDC_CONSOLE_CLIENT_ID` | ID of a separate public OIDC client for the console. EdgeOps Console doesn't use it to sign in |
 | `AUTH_CONSOLE_CLIENT_ENABLED` | Enable Console client registration (default off) |
 
 Primary browser login uses the Controller OAuth BFF, not a separate Console OIDC client.
@@ -99,14 +104,14 @@ For HA Controller replicas with external IdP browser login, use **`AUTH_SESSION_
 
 ### Browser (EdgeOps Console)
 
-Both modes use the **OAuth BFF** — the Console must not POST passwords from the browser.
+Both modes use the Controller as an OAuth backend for the browser (BFF). The console never sends passwords from the browser.
 
 1. User clicks Sign in → `GET /api/v3/user/oauth/authorize`
 2. **External:** redirect to IdP (authorization code + PKCE S256)
 3. **Embedded:** redirect to embedded interaction UI at `{CONSOLE_URL}/login/oauth?interaction=<uid>`
 4. Callback: `GET /api/v3/user/oauth/callback`
 5. Tokens delivered to `{CONSOLE_URL}/login#accessToken=...&refreshToken=...`
-6. OAuth errors on callback (e.g. `access_denied`) redirect to `{CONSOLE_URL}/login?oauthError=...`
+6. OAuth errors on callback, for example `access_denied`, redirect to `{CONSOLE_URL}/login?oauthError=...`
 
 **Embedded authorize** sends `prompt=login` so each browser sign-in starts a fresh issuer interaction (avoids stale session after logout).
 
@@ -163,7 +168,7 @@ External IdP client (scopes, PKCE, redirect URIs, access-token `aud`): [external
 1. Admin Bearer → `POST /api/v3/auth/jwks/rotate`
 2. Response includes `{ kid, rotatedAt, restartRequired: true }`
 3. **Restart Controller** so the embedded issuer reloads signing material
-4. Existing access tokens remain valid until expiry — plan during a maintenance window
+4. Existing access tokens stay valid until they expire. Rotate in a maintenance window
 
 ### Migrate embedded → external
 

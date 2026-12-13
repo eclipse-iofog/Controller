@@ -1,6 +1,12 @@
-# Networking topology: control plane
+---
+title: Control plane topology
+description: How the default router and the NATS hub are created and updated on a Kubernetes control plane and on a remote control plane.
+audience: operator
+---
 
-Datasance PoT / Eclipse ioFog has two control planes. Both are secure by default. The difference is who creates the default router and the NATS hub, and how those two processes are updated afterward.
+# Control plane topology
+
+The Controller supports two control planes. Both are secure by default. The difference is who creates the default router and the NATS hub, and how those two processes are updated afterward.
 
 | Control plane | Where Controller runs | Who creates `default-router` and the NATS hub |
 |---|---|---|
@@ -191,8 +197,8 @@ Scheme is `https` only when `spec.controller.https` is true. It logs in, then ca
 
 | Secret | Contents |
 |---|---|
-| `nats-operator-seed` | key `seed` — operator seed from the API |
-| `nats-creds-sys-admin-hub` | key `admin-hub.creds` — base64-decoded creds file |
+| `nats-operator-seed` | key `seed`, the operator seed from the API |
+| `nats-creds-sys-admin-hub` | key `admin-hub.creds`, the base64-decoded creds file |
 
 The operator JWT and system-account public key are written into `server.conf` and the JWT ConfigMap. They are not a separate JWT secret.
 
