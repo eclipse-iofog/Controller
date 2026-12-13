@@ -1,6 +1,12 @@
-# Networking topology: messaging fabric
+---
+title: NATS topology
+description: How the Controller builds the NATS fabric for each node, with server and leaf roles, upstream links, certificates and config.
+audience: operator
+---
 
-Datasance PoT / Eclipse ioFog is secure by default. The messaging fabric is NATS. An Edgelet agent joins it when you declare the node and its NATS role. Controller creates the NATS system microservice, the certificate authorities, the certificates, the server or leaf config, and the upstream links. Operator JWT authentication, TLS on leaf and cluster links, TLS on MQTT, and encrypted JetStream are on by default. You do not run `nsc`, copy a server config, or place credentials on the node by hand.
+# NATS topology
+
+The messaging fabric is NATS, and it is secure by default. An Edgelet agent joins it when you declare the node and its NATS role. Controller creates the NATS system microservice, the certificate authorities, the certificates, the server or leaf config, and the upstream links. Operator JWT authentication, TLS on leaf and cluster links, TLS on MQTT, and encrypted JetStream are on by default. You do not run `nsc`, copy a server config, or place credentials on the node by hand.
 
 How application and microservice clients get accounts, user JWTs, and creds is in [nats-access.md](nats-access.md). Rule fields are in [nats-rules.md](nats-rules.md). This document is how the NATS topology itself is built.
 
@@ -10,7 +16,7 @@ How application and microservice clients get accounts, user JWTs, and creds is i
 
 An agent needs a name, an architecture, and a host. The NATS role defaults to `leaf`. A leaf is a node that runs workloads and connects inward to the NATS servers. That is the usual Edgelet node.
 
-```
+```yaml
 name: plant-a
 archId: 1
 host: 203.0.113.10
@@ -99,7 +105,7 @@ There is no shared NATS password and no token in the server config. The operator
 
 `natsMode: server` renders `server.conf` (or the no-cluster template when this server is the only cluster member). Controller fills the variables. The shape is:
 
-```
+```text
 operator: <operator JWT>
 system_account: <SYS public key>
 
@@ -148,7 +154,7 @@ When a server is added or removed, Controller repairs that mesh and reconciles t
 
 `natsMode: leaf` renders `leaf.conf`. It still runs JetStream, MQTT, the operator, and a resolver. It does not open cluster routes. It listens for child leaves on the leafnode port, with TLS and advertise set to the agent host:
 
-```
+```text
 leafnodes: {
   port: 7422
   advertise: <agent host>

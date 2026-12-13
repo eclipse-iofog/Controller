@@ -1,0 +1,36 @@
+# Component docs manifest (contract v1). Only the pages listed here are published on the
+# docs site, at /reference/controller/<file name>/. Order here is the sidebar order.
+# Contract: .claude/skills/datasance-docs/references/contract.md
+# Not listed on purpose: operations/sizing.md and operations/database-transactions.md
+# (pending engineer review), swagger.json (generated copy of swagger.yaml).
+contract: 1
+component: controller
+title: Controller
+index: README.md
+sections:
+  - title: Architecture and configuration
+    pages:
+      - architecture.md
+      - controller-config.md
+  - title: Authentication and access
+    pages:
+      - oidc-configuration.md
+      - external-oidc-client-setup.md
+      - external-oidc-providers.md
+      - rbac-reference.md
+      - pki.md
+  - title: Networking and messaging
+    pages:
+      - networking-topology-controlplane.md
+      - networking-topology-service-interconnection.md
+      - service-interconnection.md
+      - networking-topology-messaging-fabric.md
+      - nats-access.md
+      - nats-rules.md
+  - title: Operations
+    pages:
+      - operations/ws-sessions.md
+  - title: API
+    pages:
+      - path: swagger.yaml
+        type: openapi

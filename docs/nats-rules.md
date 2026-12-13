@@ -1,4 +1,14 @@
-# NatsAccountRule and NatsUserRule
+---
+title: NATS rules
+description: Fields of the NatsAccountRule and NatsUserRule kinds, how they map to nsc flags and JWT claims, and the reserved rules.
+audience: operator
+---
+
+# NATS rules
+
+<!-- docs-lint-disable-file N1: the RBAC API version in the examples comes from the build flavour (RBAC_API_VERSION). -->
+
+This page lists the fields of the two NATS policy kinds, `NatsAccountRule` and `NatsUserRule`. It is for operators who limit what an application or a microservice can do on NATS. What the Controller does with a rule is in [NATS access](nats-access.md).
 
 
 | Kind | Binds to | Signed into |
@@ -6,7 +16,7 @@
 | `NatsAccountRule` | Application `spec.natsConfig.natsRule` | Account JWT (`limits`, `default_permissions`, imports/exports) |
 | `NatsUserRule` | Microservice `spec.natsConfig.natsRule` | User JWT (permissions, limits, connection constraints) |
 
-The static server block in [NATS `authorization`](https://docs.nats.io/reference/config/authorization/) (`username`, `password`, `token`, `users`, `timeout`, `auth_callout`) is a different mechanism. Controller does not emit that block from these kinds. Overlap is called out per field below.
+The static server block in [NATS `authorization`](https://docs.nats.io/reference/config/authorization/) (`username`, `password`, `token`, `users`, `timeout`, `auth_callout`) is a different mechanism. Controller does not emit that block from these kinds. The field tables note where the two overlap.
 
 `apiVersion` is not validated for these two kinds. `metadata.name` is the rule name (1–255 characters). `metadata` and `spec` are required.
 
@@ -293,7 +303,7 @@ spec:
 
 | YAML field | Type | nsc | JWT | Meaning |
 |---|---|---|---|---|
-| `metadata.name` | string | `--name` is the account name, not this | — | Policy name. The account name is the application name, assigned when the account is created. |
+| `metadata.name` | string | `--name` is the account name, not this | None | Policy name. The account name is the application name, assigned when the account is created. |
 | `description` | string | `--description` | `description` | Human-readable account description. |
 | `infoUrl` | string | `--info-url` | `info_url` | Link for more information. Alias `info_url`. |
 | `maxConnections` | int ≥ -1 | `--conns` | `limits.conn` | Max simultaneous client connections. `-1` unlimited. Alias `limits.conn`. |
@@ -361,17 +371,17 @@ nsc account flags Controller does not accept on this kind: `--public-key`, `--st
 
 | YAML field | Type | nsc | JWT | Meaning |
 |---|---|---|---|---|
-| `metadata.name` | string | `--name` is the user name, not this | — | Policy name. The NATS user name comes from the microservice (or from `POST /api/v3/nats/.../users`). |
-| `description` | string | — | — | Controller-only note. Not a user JWT claim. |
+| `metadata.name` | string | `--name` is the user name, not this | None | Policy name. The NATS user name comes from the microservice (or from `POST /api/v3/nats/.../users`). |
+| `description` | string | None | None | Controller-only note. Not a user JWT claim. |
 | `maxSubscriptions` | int ≥ -1 | `edit user --subs` | `subs` | Max subscriptions for this user. `-1` unlimited. Alias `subs`. |
 | `maxData` | bytes | `edit user --data` | `data` | Max data in bytes. `-1` unlimited. |
 | `maxPayload` | bytes | `edit user --payload` | `payload` | Max message payload. `-1` unlimited. Alias `payload`. |
 | `bearerToken` | bool | `--bearer` | `bearer_token` | No cryptographic connect challenge. The JWT itself is the credential. Required for the MQTT bearer pattern (`default-mqtt-user`). Alias `bearer_token`. |
-| `proxyRequired` | bool | — (server `authorization.proxy_required` is global) | `proxy_required` | This user must connect through a PROXY protocol header. Alias `proxy_required`. |
+| `proxyRequired` | bool | None (server `authorization.proxy_required` is global) | `proxy_required` | This user must connect through a PROXY protocol header. Alias `proxy_required`. |
 | `allowedConnectionTypes` | enum[] | `edit user --conn-type` | `allowed_connection_types` | Allowed connection types. Tokens: `STANDARD`, `WEBSOCKET`, `LEAFNODE`, `LEAFNODE_WS`, `MQTT`, `MQTT_WS`, `IN_PROCESS`. Alias `allowed_connection_types`. |
 | `src` | string[] | `--source-network` | `src` | Allowed client source addresses or CIDRs. |
 | `times` | `{start,end}[]` | `edit user --time hh:mm:ss-hh:mm:ss` | `times` | Daily windows when the user may connect. `start` and `end` are `hh:mm:ss`. |
-| `timesLocation` | string | `edit user --locale` | `times_location` | Time zone used to interpret `times` (IANA name, e.g. `UTC`). Aliases `times_location` and `locale`. |
+| `timesLocation` | string | `edit user --locale` | `times_location` | Time zone used to interpret `times` (IANA name, for example `UTC`). Aliases `times_location` and `locale`. |
 | `pubAllow` | string[] | `--allow-pub` | `pub.allow` | Publish allow list. Alias `pub.allow`. |
 | `pubDeny` | string[] | `--deny-pub` | `pub.deny` | Publish deny list. Alias `pub.deny`. |
 | `subAllow` | string[] | `--allow-sub` | `sub.allow` | Subscribe allow list. Queue form: `"subject queue"`. Alias `sub.allow`. |
@@ -389,13 +399,13 @@ nsc user flags Controller does not accept on this kind: `--account`, `--public-k
 ---
 
 
-## Default(Reserved) Account and User Rules 
+## Reserved rules
 
-Default (reserved) account and user rules are pre-defined rule-set shipped with Controller, some of the used for platform internal usage or make it easy for users to directly use for their applications and microservices. 
+The Controller ships the reserved rules below. Some are for the platform's own use. Others are defaults for applications and microservices that don't name a rule. You can't create, change or delete a reserved rule. The YAML shows each rule as the Controller stores it.
 
-### Default System Account Rule
+### `default-system-account`
 
-When new Edgelet node is deployed default-system-account rule is used for nats instance system account.
+The system account of every NATS instance. The Controller uses it when it deploys NATS to a node.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -431,9 +441,9 @@ spec:
 
 ```
 
-### Default Account Rule
+### `default-account`
 
-It is pred-defined account rule that platform user can choose when deploying an application in the case user don't need to customize any account rule. Also in the case that Application spec.natsConfig.natsAccess is `true` but spec.natsConfig.natsRule is omitted Controller automatically assigns this account rule for an application.
+The account rule for an application whose `spec.natsConfig` has no `natsRule`. You can also name it yourself.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -460,9 +470,9 @@ spec:
 
 ```
 
-### Controller Account Rule
+### `controller-account`
 
-Pre-defined account rule which is used by Controller when creating internal account for cross-Controller communication accross replicas/instances. 
+The account the Controller creates for its own relay between replicas. See [Exec and log sessions](operations/ws-sessions.md).
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -490,9 +500,9 @@ spec:
 ```
 
 
-### Default User Rule
+### `default-user`
 
-It is pred-defined user rule that platform users can choose when deploying a microservice in the case user don't need to customize any user rule. Also in the case that Microservice spec.natsConfig.natsAccess is `true` but spec.natsConfig.natsRule is omitted Controller automatically assigns this user rule for an application.
+The user rule for a microservice whose `spec.natsConfig` has no `natsRule`. You can also name it yourself.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -512,9 +522,9 @@ spec:
 
 ```
 
-### Default Leaf User Rule
+### `default-leaf-user`
 
-Default leaf node user rule for remote connection from leaf to server, the leaf-user is automatically created per application account per nats instances. 
+The user a leaf uses to connect to its upstream. The Controller creates one per application account on each NATS instance.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -533,9 +543,9 @@ spec:
 
 ```
 
-### Default MQTT User Rule
+### `default-mqtt-user`
 
-Pre-defined user rule for mqtt access. 
+The bearer user rule for MQTT clients.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -554,9 +564,9 @@ spec:
 
 ```
 
-### Default MQTT User Rule
+### `controller-user`
 
-Pre-defined user rule which is used by Controller when creating internal user for cross-Controller communication accross replicas/instances. 
+The user the Controller creates for its own relay between replicas. It can publish and subscribe only under `controller.relay.v1.>`.
 
 ```yaml
 apiVersion: datasance.com/v3

@@ -1,4 +1,12 @@
+---
+title: Controller configuration
+description: Every Controller configuration key in config.yaml, its default, and the environment variable that overrides it.
+audience: operator
+---
+
 # Controller configuration
+
+<!-- docs-lint-disable-file N1: the flavour defaults are build-specific values (CONTROLLER_DISTRIBUTION, RBAC_API_VERSION). -->
 
 `src/config/config.yaml` is the configuration file. `src/config/env-mapping.js` is the list of environment variables that override it. A variable that is not in that list is ignored by the loader. A YAML key that is not in that list can only be changed by editing the file.
 
@@ -101,7 +109,9 @@ These YAML keys have no environment variable:
 | `server.webSocket.relay.nats.maxPendingMessages` | `8192` | NATS relay pending messages |
 | `server.webSocket.relay.nats.publishTimeoutMs` | `5000` | NATS relay publish timeout |
 
-`server.webSocket.ha.crossReplicaRequiresAmqp` requires the router link before an exec or log session is handed to another replica. `failFastOnRouterUnavailable` fails that handoff when the router is down.
+`failFastOnRouterUnavailable` closes a new cross-replica exec or log session when the relay backend (NATS or the router) is down. See [Exec and log sessions](operations/ws-sessions.md#more-than-one-replica).
+
+<!-- TODO(verify): src/ reads server.webSocket.session.maxConnections into its config but never uses it, and never reads replicaMaxConcurrentWs or ha.crossReplicaRequiresAmqp. Engineer to confirm whether these three keys have any effect. -->
 
 ## Console
 

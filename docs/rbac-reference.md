@@ -1,13 +1,20 @@
-# Controller RBAC — operator reference
+---
+title: RBAC reference
+description: Controller roles, role bindings and the route catalog. Which system role can call which user API, and how Edgelet service account roles work.
+audience: operator
+---
 
-**Audience:** Platform operators, SREs, and integrators configuring access to Controller v3.8  
-**Applies to:** User and admin HTTP APIs under `/api/v3/*` (not Edgelet agent wire protocol). Includes fleet models, fleet Knowledge, RuntimeClass, microservice templates, and network topology.
+# RBAC reference
+
+<!-- docs-lint-disable-file N1:  the RBAC API version comes from the build flavour (RBAC_API_VERSION), and the page names both values. -->
+
+This page describes how the Controller authorizes calls to its user API under `/api/v3/`. It is for operators who grant access to people, groups and automation. Routes under `/api/v3/agent/`, which Edgelet calls, use node tokens instead.
 
 ## Overview
 
 Controller uses Kubernetes-style **Role** and **RoleBinding** objects. Each HTTP route is mapped in `src/config/rbac-resources.yaml` to a **resource** and **verb**. At request time the RBAC middleware:
 
-1. Validates the OIDC bearer JWT (or allows unauthenticated routes — see below).
+1. Validates the OIDC bearer JWT, or lets a public route through. See [Route classes](#route-classes).
 2. Resolves **subjects** from token claims (User + Group).
 3. Looks up RoleBindings for those subjects.
 4. Evaluates Role rules against the route’s required resource and verb.
@@ -18,11 +25,11 @@ Built-in **system roles** are defined in `src/config/rbac-system-roles.js`. Cust
 
 ```text
 Client request
-  → OIDC middleware (Bearer JWT, except agent routes and public endpoints)
-  → RBAC protect() middleware
-  → findRouteDefinition(method, path) in rbac-resources.yaml
-  → authorizer.authorize(subjects, apiGroup, resource, verb, resourceName)
-  → 200 / 403
+  -> OIDC middleware (bearer JWT, except node routes and public routes)
+  -> RBAC protect() middleware
+  -> findRouteDefinition(method, path) in rbac-resources.yaml
+  -> authorizer.authorize(subjects, apiGroup, resource, verb, resourceName)
+  -> 200 or 403
 ```
 
 **Subjects** are derived from the access token (`src/lib/rbac/middleware.js`):
@@ -52,7 +59,7 @@ Handlers in `src/routes/user.js` do not call `protect()`. `/api/v3/user/*` stays
 | **Public** | None | None | `GET /api/v3/live`, `GET /api/v3/status`, `GET /api/v3/architectures/` |
 | **Auth-only** | Bearer JWT | Skipped (`verbs: []` in catalog) | `POST /api/v3/user/login`, OAuth BFF routes |
 | **User RBAC** | Bearer JWT | Resource + verb from catalog | Most `/api/v3/*` admin APIs |
-| **Agent wire** | Fog JWT | Separate from user RBAC | `/api/v3/agent/*` |
+| **Node API** | Node token | Separate from user RBAC | `/api/v3/agent/*` |
 
 Routes with an **empty verb list** (`[]`) are catalogued for inventory but do not trigger an RBAC rule lookup; they still require authentication when the route handler is behind OIDC middleware.
 
@@ -71,7 +78,7 @@ Routes with an **empty verb list** (`[]`) are catalogued for inventory but do no
 
 ### User API roles
 
-These roles authorize users and groups on `/api/v3/*`. **admin** is `*` on every resource and is omitted below. Each cell is the verb list from `rbac-system-roles.js`. `—` means the role does not include that resource. `*` is the wildcard, which covers `get`, `list`, `create`, `update`, `patch`, and `delete`.
+These roles authorize users and groups on `/api/v3/*`. **admin** is `*` on every resource and is omitted below. Each cell is the verb list from `rbac-system-roles.js`. None means the role doesn't include that resource. `*` is the wildcard, which covers `get`, `list`, `create`, `update`, `patch`, and `delete`.
 
 | Resource | SRE | Developer | Viewer | Notes |
 |----------|-----|-----------|--------|-------|
@@ -85,24 +92,24 @@ These roles authorize users and groups on `/api/v3/*`. **admin** is `*` on every
 | services | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | `POST …/reconcile` is `patch` |
 | router | `*` | `get`, `list` | `get`, `list` | |
 | networkTopology | `*` | `get`, `list` | `get`, `list` | Catalog is GET-only under `/api/v3/network-topology/` |
-| cluster | `*` | `get`, `list` | `get`, `list` | v3.8 HA controllers |
+| cluster | `*` | `get`, `list` | `get`, `list` | Controller replicas |
 | natsOperator, natsBootstrap, natsHub | `get`, `list` | `get`, `list` | `get`, `list` | |
 | natsAccounts, natsUsers, natsAccountRules, natsUserRules | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | MQTT bearer create/delete is on `natsUsers` |
 | catalog, registries | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | |
 | secrets, configMaps, volumeMounts, models, knowledge, runtimeClasses | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | Link on volumeMounts, models, knowledge, and runtimeClasses is `patch` |
-| tunnels | `*` | `get`, `list` | — | |
+| tunnels | `*` | `get`, `list` | None | |
 | certificates, capabilities | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | |
-| execSessions, logs | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | — | |
-| systemExecSessions, systemLogs | `*` | `get`, `list` | — | |
-| events | `*` | — | — | |
+| execSessions, logs | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | None | |
+| systemExecSessions, systemLogs | `*` | `get`, `list` | None | |
+| events | `*` | None | None | |
 | users | `*` | `get`, `list` | `get`, `list` | Profile is `get`. Password change and MFA are `patch` / `delete`. Login, refresh, logout, OAuth BFF, and interaction routes use `verbs: []`. `src/routes/user.js` does not call `protect()` |
 | authUsers, authGroups | `*` | `get`, `list` | `get`, `list` | Embedded identity admin |
 | config | `*` | `get`, `list` | `get`, `list` | |
 | controller | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | Routes are public (`verbs: []`): `/live`, `/status`, `/architectures/`. `protect()` skips the role check |
 | roles, roleBindings | `get`, `list` | `get`, `list` | `get`, `list` | Mutations require **admin** or a custom role |
 | serviceAccounts | `*` | `get`, `list`, `create`, `update`, `patch`, `delete` | `get`, `list` | Controller API for ServiceAccount objects. Workload tokens use the Edgelet roles below |
-| authAdmin | — | — | — | **admin** only. JWKS rotate, auth migration |
-| agent | — | — | — | Fog token on `/api/v3/agent/*`. Listed for drift auditing. not user RBAC |
+| authAdmin | None | None | None | **admin** only. JWKS rotate, auth migration |
+| agent | None | None | None | Node token on `/api/v3/agent/*`. Listed for drift auditing. Not user RBAC |
 
 ### Edgelet service account roles
 
@@ -120,7 +127,7 @@ A microservice sets `serviceAccount.roleRef` to a Role in API group `edgelet.iof
 
 `microservice` is the default self-service role. `agent-admin` is the unrestricted local API role. A custom Role in `edgelet.iofog.org/v1` is delivered the same way when `serviceAccount.roleRef` names it.
 
-Bind system roles to users or groups with RoleBindings, for example:
+Bind system roles to users or groups with RoleBindings. Set `apiVersion` to your build's RBAC API version, `RBAC_API_VERSION`: `iofog.org/v3` on Eclipse ioFog images and `datasance.com/v3` on Datasance images. For example:
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -150,13 +157,15 @@ Standard verbs match Kubernetes conventions:
 
 Some sub-resource actions map to `patch` (for example microservice start/stop). WebSocket routes use verb `get` with method `WS`.
 
-## v3.8 RBAC changes
+## Changes in v3.8
 
-| v3.7 / legacy | v3.8 |
+These changes matter if you have roles from a v3.7 install.
+
+| v3.7 | v3.8 |
 |---------------|------|
 | RBAC resource `flows` | **`applications`** / `systemApplications` |
 | `GET /api/v3/fog-types` | **`GET /api/v3/architectures/`** (public) |
-| EdgeResource, diagnostics, strace | **Removed** — no yaml entries |
+| EdgeResource, diagnostics, strace | Removed, with no catalog entries |
 | `POST /api/v3/agent/controller/register` | Added under **`agent`** resource (fog token) |
 | OIDC auth routes (OAuth BFF, interactions) | Catalogued under **`users`** with auth-only verbs (`[]`). Profile, change-password, and MFA on the same resource use `get`, `patch`, and `delete` |
 
@@ -168,7 +177,7 @@ Fog platform retry (`POST /api/v3/iofog/:uuid/reconcile`) is `patch` on `fogs`. 
 
 Removed user HAL/USB inventory routes (`GET /api/v3/iofog/:uuid/hal/hw`, `GET /api/v3/iofog/:uuid/hal/usb`) and agent HAL PUT routes have no yaml entries.
 
-Orphan RBAC entries for removed APIs must not reappear. CI and local checks enforce this (see Maintenance).
+Catalog entries for removed APIs must not come back. `npm run rbac-audit` checks this. See [Maintenance and drift checks](#maintenance-and-drift-checks).
 
 ## Custom roles
 
@@ -177,7 +186,7 @@ Operators can define additional Roles via API or YAML:
 - `GET/POST /api/v3/roles`, `GET/PATCH/DELETE /api/v3/roles/:name`
 - `GET/POST /api/v3/rolebindings`, `GET/PATCH/DELETE /api/v3/rolebindings/:name`
 
-Custom roles use `apiVersion: datasance.com/v3` and the same resource names as the route catalog. The **admin** system role always wins via `*` rules.
+Custom roles use the same RBAC API version and the same resource names as the route catalog. The **admin** system role always passes, through its `*` rules.
 
 ## Maintenance and drift checks
 
@@ -189,8 +198,7 @@ nvm use 24
 # Compare Express routes to rbac-resources.yaml
 npm run rbac-audit
 
-# grep gates — banned legacy terms must be absent;
-# v3.8 terms must be present
+# Banned legacy terms must be absent, and v3.8 terms present
 rg 'edgeResources|diagnostics' src/config/rbac-resources.yaml && exit 1 || true
 rg 'fog-types' src/config/rbac-resources.yaml && exit 1 || true
 rg 'architectures|controller/register' src/config/rbac-resources.yaml
@@ -203,7 +211,7 @@ rg 'architectures|controller/register' src/config/rbac-resources.yaml
 - Banned legacy terms (`edgeResources`, `diagnostics`, `fog-types`)
 - Missing required v3.8 terms (`architectures`, `controller/register`)
 
-Optional CI wiring is planned.
+CI doesn't run this check. Run it before every pull request that adds or removes a route.
 
 ## Reference files
 
