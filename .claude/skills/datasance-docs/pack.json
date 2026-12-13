@@ -1,0 +1,12 @@
+{
+  "_readme": "The Datasance docs skill pack (Phase 8, D8.2). Edited only in Datasance/docs.datasance.com. scripts/skills/sync-docs-skills.sh copies the skills whose scopes include 'component' into a component repo, with versions.json and a stamp of the docs commit.",
+  "pack": 1,
+  "skills": [
+    { "name": "datasance-docs", "scopes": ["site", "component"] },
+    { "name": "datasance-docs-humanize", "scopes": ["site", "component"] },
+    { "name": "datasance-docs-ai-readiness", "scopes": ["site", "component"] },
+    { "name": "datasance-docs-release-notes", "scopes": ["site", "component"] },
+    { "name": "datasance-docs-prereq-check", "scopes": ["site"] },
+    { "name": "datasance-docs-seo", "scopes": ["site"] }
+  ]
+}
