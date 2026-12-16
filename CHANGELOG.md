@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- **WebSocket settings** — the docs and the `config.yaml` comments now say which `server.webSocket` keys have no effect: `perMessageDeflate`, `allowExtensions`, `pongTimeout`, `handshakeTimeout`, `maxPayload` (use `security.maxPayload`), `maxFrameSize`, `session.timeout`, `session.maxConnections`, `session.replicaMaxConcurrentWs` and `ha.crossReplicaRequiresAmqp`. Behaviour is unchanged.
+- **Node provisioning** — `POST /api/v3/agent/provision` accepts architecture types 3 (riscv64) and 4 (arm). The schema allowed only 0 to 2, so riscv64 and arm Edgelet nodes failed to provision with a validation error. The API reference already listed 0 to 4.
 - **Container image dependencies** — the image installs the Controller's production dependencies from `package-lock.json` with `npm ci --omit=dev`, so it gets the same versions and `overrides` as CI and the audit. Before, `npm i -g` of the packed module resolved dependencies afresh and ignored both. The install path, the `iofog-controller` command and the start command are unchanged.
 
 ### Changed
