@@ -39,7 +39,11 @@ DOCKER_BUILD_ARGS = \
   --build-arg CONTROLLER_DISTRIBUTION=$(CONTROLLER_DISTRIBUTION) \
   --build-arg RBAC_API_VERSION=$(RBAC_API_VERSION)
 
-.PHONY: default help build push build-iofog build-datasance print-vars
+# license-gen writes the SBOM files from sbom.json; it needs Go and node_modules (npm ci).
+LICENSEGEN_VERSION ?= v1.0.0
+LICENSEGEN         := go run github.com/Datasance/license-gen/cmd/license-gen@$(LICENSEGEN_VERSION)
+
+.PHONY: default help build push build-iofog build-datasance print-vars sbom sbom-check
 
 default: build
 
@@ -50,6 +54,8 @@ help:
 	@echo "  make build-datasance    Build with Datasance flavor defaults"
 	@echo "  make push               Build and push to IMAGE_REGISTRY"
 	@echo "  make print-vars         Show resolved build variables"
+	@echo "  make sbom               Regenerate the SBOM files from sbom.json"
+	@echo "  make sbom-check         Fail if the SBOM files are stale"
 	@echo ""
 	@echo "Variables (override on command line or environment):"
 	@echo "  FLAVOR                    datasance | iofog"
@@ -87,3 +93,9 @@ build-iofog:
 
 build-datasance:
 	$(MAKE) build FLAVOR=datasance
+
+sbom:
+	$(LICENSEGEN)
+
+sbom-check:
+	$(LICENSEGEN) -check

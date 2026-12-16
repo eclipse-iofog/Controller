@@ -37,6 +37,7 @@ scripts/                     init, start, test runner, RBAC audit, route invento
 - Follow `coding-style.md`: kebab-case file names, two-space indentation, braces on every block, no trailing whitespace. A licence header goes at the top of every file.
 - Schema changes need migrations under `src/data/migrations/` for all three databases: `sqlite`, `mysql` and `postgres` (see the README there).
 - RBAC: every new route needs an entry in `src/config/rbac-resources.yaml`. `node scripts/rbac-audit.js` must pass; it fails on unmapped routes and on stale entries.
+- After changing `package-lock.json`, the `sqlite3` version or the embedded console version (`EDGEOPS_CONSOLE_VERSION`), update `sbom.json` if needed, run `make sbom` (needs Go and `npm ci`) and commit the four SBOM files; CI runs `make sbom-check`.
 - User-facing changes get a `CHANGELOG.md` entry under `[Unreleased]`. Write plain sentences about behaviour and bold the area name (`**NATS topology**`).
 - Security fixes name the advisory IDs (GHSA-…) and say what remains affected, as earlier entries do.
 - Base image digests are pinned; `scripts/check-dockerfile-digests.sh` must pass after a refresh.
