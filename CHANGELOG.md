@@ -9,6 +9,7 @@
 - **`tar` override ^7.5.19 → ^8.0.2**, with a **`node-gyp` ^13.2.0** override in place of the `node-gyp` → `undici` override — address GHSA-343g-5v7x-x325, GHSA-3wwj-8j6r-q339, GHSA-4pf9-5fpx-xmr6, GHSA-5qxq-cgm8-6j7r, GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-jmj2-9c5q-vw73, GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-p96f-8xj2-g85p, GHSA-ph3c-p786-j4rp, GHSA-qv2w-fc3h-pm27, GHSA-rgjp-p5j7-w36x, GHSA-wpwg-r92p-fjjh and GHSA-xm6h-2993-3ch9. `sqlite3` 6.0.1 declares `tar` ^7.5.10 and an optional `node-gyp` 12.x peer; it uses `tar` only to unpack its bundled SQLite source during a source build. The `sqlite3` source build passes with `tar` 8.1.9 and `node-gyp` 13.2.0. The container image still resolves `tar` 7.5.24, because it installs the packed module without the lockfile.
 - **`protobufjs` override ^7.6.5 → ^7.6.6** — address GHSA-vr58-973w-rrxh and GHSA-85hq-9rm8-3w8q (transitive via `@google-cloud/secret-manager`).
 - **Lockfile refresh** — `cross-spawn` 6.0.6 → 6.0.10 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) and `semver` 5.7.2 → 5.7.3 and 7.8.4 → 7.8.6 (GHSA-rfgr-cjwv-66j6). `better-npm-audit audit -p` is clean. Dev-only `glob`, `minimatch` and `semver` 7.5.2 (through `snyk`) remain flagged.
+- Dockerfile base image digest pins refreshed for **`node:24-bookworm`** (console-builder and builder) and **`ubi9/nodejs-24-minimal`**.
 
 ## [v3.9.5]
 
