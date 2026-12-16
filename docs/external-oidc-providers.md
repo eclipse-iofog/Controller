@@ -1,9 +1,14 @@
-# External OIDC providers — groups, roles, and IdP recipes
+---
+title: External OIDC providers
+description: Map identity provider groups and roles to Controller RBAC, with setup recipes for Keycloak, Microsoft Entra ID, Okta and Auth0.
+audience: operator
+---
 
-**Audience:** IdP and platform administrators  
-**Controller mode:** `AUTH_MODE=external`
+# External OIDC providers
 
-This page maps IdP groups and roles onto Controller RBAC and gives setup recipes for common OpenID Connect providers. Register the OIDC **client** first using [external-oidc-client-setup.md](external-oidc-client-setup.md) (confidential client, PKCE S256, redirect URI, scopes, access-token `aud`).
+<!-- docs-lint-disable-file N1: the RBAC API version comes from the build flavour (RBAC_API_VERSION). -->
+
+This page is for identity provider administrators who run the Controller with `AUTH_MODE=external`. It maps IdP groups and roles onto Controller RBAC and gives setup recipes for common OpenID Connect providers. Register the OIDC **client** first using [external-oidc-client-setup.md](external-oidc-client-setup.md) (confidential client, PKCE S256, redirect URI, scopes, access-token `aud`).
 
 System role permissions: [rbac-reference.md](rbac-reference.md).
 
@@ -42,9 +47,9 @@ Custom IdP names (`Platform Admins`, Entra group object IDs, Keycloak paths like
 
 Group subjects (`src/lib/rbac/middleware.js`), all lowercased:
 
-1. `resource_access[{OIDC_CLIENT_ID}].roles` — Keycloak-style **client roles** (recommended on Keycloak)
-2. Top-level `roles` array — Entra app roles; many Okta/Auth0 mappings
-3. Top-level `groups` array — `groups` scope / group mapper
+1. `resource_access[{OIDC_CLIENT_ID}].roles`: Keycloak-style **client roles** (recommended on Keycloak)
+2. Top-level `roles` array: Entra app roles, and many Okta and Auth0 mappings
+3. Top-level `groups` array: the `groups` scope or a group mapper
 
 Namespaced claims such as `https://controller.example.com/groups` are **not** read. Map them to `groups` or `roles`.
 
@@ -56,7 +61,7 @@ If you bind a **User** (not Group) RoleBinding, the `name` must match that first
 
 ### Optional RoleBindings for custom names
 
-When the token cannot emit the four system names:
+When the token cannot emit the four system names, bind your own names. Set `apiVersion` to your build's RBAC API version (`RBAC_API_VERSION`): `iofog.org/v3` on Eclipse ioFog images, `datasance.com/v3` on Datasance images.
 
 ```yaml
 apiVersion: datasance.com/v3
@@ -138,7 +143,7 @@ https://auth.example.com/realms/{realm}
 
 Realm roles in a top-level `roles` array also work if you add that mapper to the access token.
 
-### Microsoft Entra ID (Azure AD)
+### Microsoft Entra ID
 
 **Issuer** (v2)
 
@@ -223,9 +228,9 @@ Create Okta groups with those same names and assign users.
 4. Enable Authorization Code, Refresh Token, and Password (if CLI).
 5. Enable RBAC on the API; add roles named `admin`, `sre`, `developer`, `viewer`.
 6. Add a Login / post-login Action that copies roles onto the **access token** as `roles` or `groups` (not a namespaced claim).
-7. Without an API audience, Auth0 often returns an **opaque** access token — Controller cannot validate that.
+7. Without an API audience, Auth0 often returns an **opaque** access token, which the Controller can't validate.
 
-### Generic OpenID Connect
+### Any other OIDC provider
 
 Any provider works if it satisfies this contract:
 

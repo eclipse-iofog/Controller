@@ -1,4 +1,12 @@
+---
+title: Controller configuration
+description: Every Controller configuration key in config.yaml, its default, and the environment variable that overrides it.
+audience: operator
+---
+
 # Controller configuration
+
+<!-- docs-lint-disable-file N1: the flavour defaults are build-specific values (CONTROLLER_DISTRIBUTION, RBAC_API_VERSION). -->
 
 `src/config/config.yaml` is the configuration file. `src/config/env-mapping.js` is the list of environment variables that override it. A variable that is not in that list is ignored by the loader. A YAML key that is not in that list can only be changed by editing the file.
 
@@ -64,10 +72,10 @@ Use either the `path` files or the `base64` values.
 | YAML | Default | Environment variable |
 |---|---|---|
 | `server.webSocket.pingInterval` | `30000` | `WS_PING_INTERVAL` |
-| `server.webSocket.pongTimeout` | `10000` | `WS_PONG_TIMEOUT` |
-| `server.webSocket.maxPayload` | `1048576` | `WS_MAX_PAYLOAD` |
-| `server.webSocket.session.timeout` | `3600000` | `WS_SESSION_TIMEOUT` |
-| `server.webSocket.session.maxConnections` | `100` | `WS_SESSION_MAX_CONNECTIONS` |
+| `server.webSocket.pongTimeout` (no effect) | `10000` | `WS_PONG_TIMEOUT` |
+| `server.webSocket.maxPayload` (no effect) | `1048576` | `WS_MAX_PAYLOAD` |
+| `server.webSocket.session.timeout` (no effect) | `3600000` | `WS_SESSION_TIMEOUT` |
+| `server.webSocket.session.maxConnections` (no effect) | `100` | `WS_SESSION_MAX_CONNECTIONS` |
 | `server.webSocket.session.cleanupInterval` | `30000` | `WS_CLEANUP_INTERVAL` |
 | `server.webSocket.session.execPendingTimeoutMs` | `60000` | `WS_EXEC_PENDING_TIMEOUT_MS` |
 | `server.webSocket.session.execMaxDurationMs` | `28800000` | `WS_EXEC_MAX_DURATION_MS` |
@@ -76,24 +84,24 @@ Use either the `path` files or the `base64` values.
 | `server.webSocket.session.logIdleTimeoutMs` | `7200000` | `WS_LOG_IDLE_TIMEOUT_MS` |
 | `server.webSocket.session.logMaxConcurrentPerResource` | `5` | `WS_LOG_MAX_CONCURRENT_PER_RESOURCE` |
 | `server.webSocket.session.logTailMaxLines` | `5000` | `WS_LOG_TAIL_MAX_LINES` |
-| `server.webSocket.session.replicaMaxConcurrentWs` | `500` | `WS_REPLICA_MAX_CONCURRENT_WS` |
+| `server.webSocket.session.replicaMaxConcurrentWs` (no effect) | `500` | `WS_REPLICA_MAX_CONCURRENT_WS` |
 | `server.webSocket.session.drainTimeoutMs` | `30000` | `WS_DRAIN_TIMEOUT_MS` |
-| `server.webSocket.ha.crossReplicaRequiresAmqp` | `true` | `WS_HA_CROSS_REPLICA_REQUIRES_AMQP` |
+| `server.webSocket.ha.crossReplicaRequiresAmqp` (no effect) | `true` | `WS_HA_CROSS_REPLICA_REQUIRES_AMQP` |
 | `server.webSocket.ha.failFastOnRouterUnavailable` | `true` | `WS_HA_FAIL_FAST_ON_ROUTER_UNAVAILABLE` |
 | `server.webSocket.security.maxConnectionsPerIp` | `10` | `WS_SECURITY_MAX_CONNECTIONS_PER_IP` |
 | `server.webSocket.security.maxRequestsPerMinute` | `60` | `WS_SECURITY_MAX_REQUESTS_PER_MINUTE` |
 | `server.webSocket.security.maxPayload` | `1048576` | `WS_SECURITY_MAX_PAYLOAD` |
 
-Durations on this table are milliseconds. `execMaxDurationMs` is 8 hours. `logIdleTimeoutMs` is 2 hours. `session.timeout` is the legacy idle fallback. Exec sessions use `execMaxDurationMs`.
+Durations on this table are milliseconds. `execMaxDurationMs` is 8 hours. `logIdleTimeoutMs` is 2 hours.
 
 These YAML keys have no environment variable:
 
 | YAML | Default | Meaning |
 |---|---|---|
-| `server.webSocket.perMessageDeflate` | `false` | Per-message compression |
-| `server.webSocket.allowExtensions` | `false` | WebSocket extensions |
-| `server.webSocket.handshakeTimeout` | `10000` | Handshake timeout, milliseconds |
-| `server.webSocket.maxFrameSize` | `65536` | Maximum frame size, bytes |
+| `server.webSocket.perMessageDeflate` | `false` | No effect, see below |
+| `server.webSocket.allowExtensions` | `false` | No effect, see below |
+| `server.webSocket.handshakeTimeout` | `10000` | No effect, see below |
+| `server.webSocket.maxFrameSize` | `65536` | No effect, see below |
 | `server.webSocket.relay.amqp.poolSize` | `8` | AMQP relay pool |
 | `server.webSocket.relay.amqp.sendTimeoutMs` | `5000` | AMQP send timeout |
 | `server.webSocket.relay.amqp.unsettledWarnThreshold` | `1800` | Unsettled AMQP message warning |
@@ -101,7 +109,24 @@ These YAML keys have no environment variable:
 | `server.webSocket.relay.nats.maxPendingMessages` | `8192` | NATS relay pending messages |
 | `server.webSocket.relay.nats.publishTimeoutMs` | `5000` | NATS relay publish timeout |
 
-`server.webSocket.ha.crossReplicaRequiresAmqp` requires the router link before an exec or log session is handed to another replica. `failFastOnRouterUnavailable` fails that handoff when the router is down.
+`failFastOnRouterUnavailable` closes a new cross-replica exec or log session when the relay backend (NATS or the router) is down. See [Exec and log sessions](operations/ws-sessions.md#more-than-one-replica).
+
+#### WebSocket keys with no effect
+
+The Controller accepts these keys and their environment variables, but doesn't use them. Changing them changes nothing.
+
+| YAML | Environment variable | What applies instead |
+|---|---|---|
+| `server.webSocket.perMessageDeflate` | None | Compression is always off. |
+| `server.webSocket.allowExtensions` | None | No extensions are negotiated. |
+| `server.webSocket.pongTimeout` | `WS_PONG_TIMEOUT` | None. |
+| `server.webSocket.handshakeTimeout` | None | None. |
+| `server.webSocket.maxPayload` | `WS_MAX_PAYLOAD` | `server.webSocket.security.maxPayload` |
+| `server.webSocket.maxFrameSize` | None | `server.webSocket.security.maxPayload` |
+| `server.webSocket.session.timeout` | `WS_SESSION_TIMEOUT` | `execMaxDurationMs` and `logIdleTimeoutMs` |
+| `server.webSocket.session.maxConnections` | `WS_SESSION_MAX_CONNECTIONS` | `execMaxConcurrentPerResource` and `logMaxConcurrentPerResource` |
+| `server.webSocket.session.replicaMaxConcurrentWs` | `WS_REPLICA_MAX_CONCURRENT_WS` | None. |
+| `server.webSocket.ha.crossReplicaRequiresAmqp` | `WS_HA_CROSS_REPLICA_REQUIRES_AMQP` | None. |
 
 ## Console
 

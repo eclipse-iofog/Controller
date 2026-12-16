@@ -2,10 +2,10 @@
 # ioFog overrides: EDGEOPS_CONSOLE_REPO=https://github.com/eclipse-iofog/edgeops-console
 #                   EDGEOPS_CONSOLE_FLAVOR=iofog
 # node:24-bookworm — pin manifest list digest for reproducible multi-arch builds
-FROM node:24-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496 AS console-builder
+FROM node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624 AS console-builder
 
 ARG EDGEOPS_CONSOLE_REPO=https://github.com/Datasance/edgeops-console
-ARG EDGEOPS_CONSOLE_VERSION=v1.1.4
+ARG EDGEOPS_CONSOLE_VERSION=v1.2.0
 ARG EDGEOPS_CONSOLE_FLAVOR=datasance
 
 RUN apt-get update \
@@ -28,7 +28,7 @@ RUN test -f build/index.html \
     && cp -a build /tmp/console/build
 
 
-FROM node:24-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496 AS builder
+FROM node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624 AS builder
 
 ARG PKG_VERSION
 
@@ -46,11 +46,17 @@ RUN npm version $PKG_VERSION --allow-same-version --no-git-tag-version
 
 RUN npm pack
 
+# Unpack the module next to its lockfile, so the runtime stage installs the locked versions and overrides.
+RUN mkdir -p /tmp/controller-pkg \
+    && tar -xzf /tmp/controller-*.tgz -C /tmp/controller-pkg --strip-components=1 \
+    && cp /tmp/package-lock.json /tmp/controller-pkg/package-lock.json \
+    && chmod +x /tmp/controller-pkg/src/main.js
+
 
 # ubi9/nodejs-24-minimal:latest — pin manifest list digest for reproducible multi-arch builds
-FROM registry.access.redhat.com/ubi9/nodejs-24-minimal@sha256:94e1482b6fe50b5a99692d4cea62309b54201f405d12766f2ebe37ab49692f29
+FROM registry.access.redhat.com/ubi9/nodejs-24-minimal@sha256:5fd5dc4d0e3387046294edadb589224d928df9cf6714e08419a692d4375130d5
 
-ARG EDGEOPS_CONSOLE_VERSION=v1.1.4
+ARG EDGEOPS_CONSOLE_VERSION=v1.2.0
 ARG IMAGE_REGISTRY
 ARG OCI_SOURCE_REPO
 ARG CONTROLLER_DISTRIBUTION=iofog
@@ -85,7 +91,8 @@ ENV NPM_CONFIG_PREFIX=/home/runner/.npm-global
 ENV NPM_CONFIG_CACHE=/home/runner/.npm
 ENV PATH=$PATH:/home/runner/.npm-global/bin
 
-COPY --from=builder /tmp/controller-*.tgz /home/runner/iofog-controller.tgz
+RUN mkdir -p /home/runner/.npm-global/lib/node_modules /home/runner/.npm-global/bin
+COPY --from=builder --chown=runner:runner /tmp/controller-pkg /home/runner/.npm-global/lib/node_modules/controller
 
 ENV PID_BASE=/home/runner
 ENV EDGEOPS_CONSOLE_PATH=/home/runner/static/console
@@ -93,8 +100,13 @@ ENV EDGEOPS_CONSOLE_VERSION=${EDGEOPS_CONSOLE_VERSION}
 ENV CONTROLLER_DISTRIBUTION=${CONTROLLER_DISTRIBUTION}
 ENV RBAC_API_VERSION=${RBAC_API_VERSION}
 
-RUN npm i -g /home/runner/iofog-controller.tgz && \
-  rm -rf /home/runner/iofog-controller.tgz && \
+# Same location and command as `npm i -g`, but from the lockfile. --ignore-scripts skips the root
+# prepare script (lint); `npm rebuild` runs the dependencies' install scripts, then the postinstall runs.
+RUN cd /home/runner/.npm-global/lib/node_modules/controller && \
+  npm ci --omit=dev --legacy-peer-deps --ignore-scripts && \
+  npm rebuild && \
+  node scripts/scripts-api.js postinstall && \
+  ln -s ../lib/node_modules/controller/src/main.js /home/runner/.npm-global/bin/iofog-controller && \
   iofog-controller config dev-mode --on
 
 RUN rm -rf /home/runner/.npm-global/lib/node_modules/controller/src/data/sqlite_files/*

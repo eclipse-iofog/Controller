@@ -1,10 +1,14 @@
-# External OIDC provider — client setup for Controller
+---
+title: External OIDC client setup
+description: Register the Controller as a confidential OIDC client at your identity provider. Grants, PKCE, redirect URI, scopes and access-token rules.
+audience: operator
+---
 
-**Audience:** Platform and IdP administrators  
-**Controller mode:** `AUTH_MODE=external`  
-**Applies to:** Any OIDC-compliant provider (Keycloak, Microsoft Entra ID, Okta, Auth0, and similar)
+# External OIDC client setup
 
-This page is the **OIDC client contract**: client type, grants, redirect URIs, scopes, and access-token rules. For default groups/roles and per-provider recipes, see [external-oidc-providers.md](external-oidc-providers.md). Operator env and login flows: [oidc-configuration.md](oidc-configuration.md).
+This page is for identity provider administrators who connect the Controller to an external provider (`AUTH_MODE=external`). It applies to any OIDC provider, such as Keycloak, Microsoft Entra ID, Okta and Auth0.
+
+It is the **OIDC client contract**: client type, grants, redirect URIs, scopes, and access-token rules. For default groups/roles and per-provider recipes, see [external-oidc-providers.md](external-oidc-providers.md). Operator env and login flows: [oidc-configuration.md](oidc-configuration.md).
 
 ## Overview
 
@@ -17,7 +21,7 @@ Controller uses **one confidential** OIDC client for browser and CLI authenticat
 | Session refresh | Refresh token | `POST /api/v3/user/refresh` |
 | Profile | Bearer access token (+ UserInfo) | `GET /api/v3/user/profile` |
 | User APIs and operator WebSockets | Bearer access JWT | `/api/v3/*` except agent routes |
-| Agent routes | Fog token | `/api/v3/agent/*` — OIDC does **not** apply |
+| Node routes | Node token | `/api/v3/agent/*`. OIDC doesn't apply |
 
 In external mode:
 
@@ -52,9 +56,9 @@ Do **not** set legacy `KC_*`, `auth.realm`, or `auth.realmKey`.
 
 When the issuer certificate is signed by a private CA, set `OIDC_ISSUER_TLS_PATH_CA` or `OIDC_ISSUER_TLS_BASE64_CA`. Path wins when both are set. Controller adds that CA to the Mozilla roots for discovery, the token call, and JWKS, and does not turn certificate checks off. These keys apply only when `AUTH_MODE=external`. `NODE_EXTRA_CA_CERTS` remains a process-wide alternative.
 
-Optional `OIDC_CONSOLE_CLIENT_ID` / `AUTH_CONSOLE_CLIENT_ENABLED` registers a **future SPA-direct** public client. Default is **off**. Primary Console login uses this confidential Controller client via the BFF. Do not point Console at a second public client unless you intend to enable that path.
+`OIDC_CONSOLE_CLIENT_ID` and `AUTH_CONSOLE_CLIENT_ENABLED` register a separate public client. It is off by default. EdgeOps Console signs in through the Controller with the confidential client, so you don't need a second client.
 
-## IdP client — required settings
+## Required IdP client settings
 
 ### Client type
 
@@ -77,7 +81,7 @@ Create **one** client for Controller. Do not use a public SPA, native, or device
 | Standard flow (authorization code) | Browser Sign in | Required |
 | Refresh token (`offline_access`) | Console/CLI session refresh | Required for `POST /api/v3/user/refresh` |
 | Direct access grants (ROPC) | CLI `POST /user/login` | Required if potctl uses password login against the IdP |
-| Implicit flow | — | Off (not used) |
+| Implicit flow | None | Off (not used) |
 
 If your organization has disabled ROPC (common on Entra ID), browser login still works; CLI password login will not.
 
@@ -132,7 +136,7 @@ openid profile email groups offline_access
 | `openid` | OIDC baseline; `sub`, `id_token` |
 | `profile` | `preferred_username`, display name |
 | `email` | Email claim; identity linking |
-| `groups` | RBAC group membership — name must be **`groups`**, not `group` |
+| `groups` | RBAC group membership. The name must be **`groups`**, not `group` |
 | `offline_access` | Refresh token on authorization code flow |
 
 ### IdP client scope assignment
@@ -145,7 +149,7 @@ Every requested scope must be assigned to the client as a **default** and/or **o
 | `groups` | Optional (scope name must be **`groups`**) |
 | `offline_access` | Optional |
 
-**Common error:** `invalid_scope` when a scope is requested but not assigned to the client, when the scope name is wrong (`group` vs `groups`), or when the provider only accepts a full URI scope (`api://…/groups`) instead of the short name `groups`.
+**Common error:** `invalid_scope`. It has three usual causes. A requested scope isn't assigned to the client. The scope name is wrong (`group` instead of `groups`). Or the provider accepts only a full URI scope (`api://…/groups`), not the short name `groups`.
 
 ## Access token requirements
 

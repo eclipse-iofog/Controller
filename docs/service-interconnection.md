@@ -1,4 +1,14 @@
-# Service Interconnection
+---
+title: Service interconnection
+description: Publish a TCP port through the router with kind Service. YAML fields, service types, tags, and what the Controller writes on each router.
+audience: operator
+---
+
+# Service interconnection
+
+<!-- docs-lint-disable-file N1: the component label domain comes from the build flavour (CONTROLLER_DISTRIBUTION). -->
+
+This page describes the `Service` kind and what the Controller builds from it. It is for operators who publish TCP services across nodes. How the router fabric itself is built is in [Router topology](networking-topology-service-interconnection.md).
 
 `kind: Service` publishes a TCP port through the router. It is not a microservice and it is not a Kubernetes Service by itself. Controller turns one Service row into:
 
@@ -82,10 +92,10 @@ spec:
 | `spec.defaultBridge` | YAML | no | Which router owns the listener. Default `default-router`. For `microservice` and `agent`, an agent name or agent uuid of an interior this agent can reach. A name is stored as that agent's uuid. `default-router` is stored as that literal. Immutable. |
 | `spec.servicePort` | YAML | on Kubernetes, for non-`k8s` types | Port clients use on the Kubernetes Service. On a remote control plane Controller overwrites this with `bridgePort`. |
 | `spec.k8sType` | YAML | on Kubernetes, for non-`k8s` types | `LoadBalancer`, `ClusterIP`, or `NodePort`. |
-| `bridgePort` | assigned | — | Port the router listener binds. Taken from `BRIDGE_PORTS_RANGE` (default `10024-65535`), first free port. Not accepted from YAML. |
-| `serviceEndpoint` | assigned | — | Where clients reach the hub. Remote: hub router host. Kubernetes `LoadBalancer`: ingress IP, or hostname if the cloud provider returns one. |
-| `provisioningStatus` | assigned | — | `pending`, `ready`, or `failed`. |
-| `provisioningError` | assigned | — | Last hub reconcile error when status is `failed`. Retry with `POST /api/v3/services/{name}/reconcile`. |
+| `bridgePort` | assigned | None | Port the router listener binds. Taken from `BRIDGE_PORTS_RANGE` (default `10024-65535`), first free port. Not accepted from YAML. |
+| `serviceEndpoint` | assigned | None | Where clients reach the hub. Remote: hub router host. Kubernetes `LoadBalancer`: ingress IP, or hostname if the cloud provider returns one. |
+| `provisioningStatus` | assigned | None | `pending`, `ready`, or `failed`. |
+| `provisioningError` | assigned | None | Last hub reconcile error when status is `failed`. Retry with `POST /api/v3/services/{name}/reconcile`. |
 
 ### `spec.resource` by type
 
@@ -273,33 +283,17 @@ Example:
 | plant-b | `service.iofog.org/tag: all` | a listener for every service |
 | plant-c | `checkout` | none |
 
-### Edgelet node agent tags
+### Set node tags
 
-You can assign tags to your edgelet node while initial installation via potctl/iofogctl or update via potctl/iofogctl and EdgeOps Console UI. 
+Tags are a list of strings on the node. Set them when you create the node, or change them later through the API, the CLI or EdgeOps Console. In a YAML file they sit under `metadata.tags` of the `Agent` or `AgentConfig` kind:
 
 ```yaml
-apiVersion: datasance.com/v3  # or iofog.org/v3 according to the flavor
 kind: Agent
 metadata:
-    name: test-1
-    tags:
-        - "service.iofog.org/tag: checkout" # service distribution tag
-        - genertic-agent-tag
-spec:
-    ...
-
-```
-
-```yaml
-apiVersion: datasance.com/v3  # or iofog.org/v3 according to the flavor
-kind: AgentConfig
-metadata:
-    name: test-1
-    tags:
-        - "service.iofog.org/tag: checkout" # service distribution tag
-        - genertic-agent-tag
-spec:
-    ...
+  name: plant-a
+  tags:
+    - "service.iofog.org/tag: checkout"   # selects the checkout service
+    - line-3                              # an ordinary tag, ignored by services
 ```
 
 ---

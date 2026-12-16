@@ -1,0 +1,7 @@
+{
+  "_readme": "The one place for release versions (Phase 8, D8.1e). docsLabel is what readers see in the version menu and prose. Exact patch numbers reach pages only through these values: {{PLATFORM_TRAIN}}, {{EDGELET_VERSION}} and {{OPERATOR_CHART_VERSION}} in code, or <PlatformTrain />, <EdgeletVersion /> and <ChartVersion /> in text. scripts/seo/doc-utils.js reads this file too.",
+  "docsLabel": "v3.9",
+  "platformTrain": "3.9.3",
+  "edgeletVersion": "1.1.3",
+  "operatorChartVersion": "3.9.3"
+}

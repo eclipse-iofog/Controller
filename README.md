@@ -14,7 +14,7 @@
 
 **Upstream:** [eclipse-iofog/Controller](https://github.com/eclipse-iofog/Controller) · **Datasance mirror:** [Datasance/Controller](https://github.com/Datasance/Controller)
 
-**Cloud-native control plane for edge fleets.** Controller orchestrates [Edgelet](https://github.com/eclipse-iofog/edgelet) nodes, microservices, routing, NATS messaging, RBAC, and certificates. v3.8 is a **greenfield** release: **Edgelet only** — v3.7 legacy field agents are not supported.
+Controller is the control plane for a fleet of [Edgelet](https://github.com/eclipse-iofog/edgelet) nodes. It manages nodes, applications and microservices, routing, NATS messaging, RBAC and certificates. Since v3.8 it supports Edgelet nodes only; the v3.7 field agent is not supported.
 
 See [CONTRIBUTING](CONTRIBUTING) for the dual-mirror repository model, CI/release workflows, and per-mirror GitHub Actions variables.
 
@@ -22,12 +22,12 @@ See [CONTRIBUTING](CONTRIBUTING) for the dual-mirror repository model, CI/releas
 
 | Artifact | amd64 | arm64 | Notes |
 |----------|-------|-------|-------|
-| Container image | yes | yes | Primary distribution for v3.8 |
+| Container image | yes | yes | Primary distribution |
 | Local dev (Node 24) | yes | yes | `npm run start-dev` |
 
 ## Quick start (container)
 
-Pull a release image from the registry that matches your product line, then run Controller with the API on **51121** and EdgeOps Console on **8008**:
+Pull a release image from the registry that matches your product line. Replace `<version>` with a release tag, then run Controller with the API on **51121** and EdgeOps Console on **8008**:
 
 ### Eclipse ioFog
 
@@ -35,7 +35,7 @@ Pull a release image from the registry that matches your product line, then run 
 docker run -d --name controller \
   -p 51121:51121 \
   -p 8008:8008 \
-  ghcr.io/eclipse-iofog/controller:v3.8.0
+  ghcr.io/eclipse-iofog/controller:<version>
 ```
 
 ### Datasance PoT
@@ -44,7 +44,7 @@ docker run -d --name controller \
 docker run -d --name controller \
   -p 51121:51121 \
   -p 8008:8008 \
-  ghcr.io/datasance/controller:v3.8.2
+  ghcr.io/datasance/controller:<version>
 ```
 
 Verify the API:
@@ -53,46 +53,34 @@ Verify the API:
 curl -s http://localhost:51121/api/v3/live | head
 ```
 
-Open EdgeOps Console at `http://localhost:8008`. For production, set `CONTROLLER_PUBLIC_URL`, TLS, and an external database (mysql/postgres) — see [Documentation](#documentation) below.
+Open EdgeOps Console at `http://localhost:8008`. For production, set `CONTROLLER_PUBLIC_URL`, TLS and an external database (MySQL or PostgreSQL). See [Documentation](#documentation).
 
 Images publish to `${IMAGE_REGISTRY}/controller` on **`v*` tags only**; both mirrors build from the **same commit SHA**. See [CONTRIBUTING](CONTRIBUTING) for CI variables.
 
-## Edgelet (required agent)
+## Edgelet
 
-Controller v3.8 requires **Edgelet v1.0.0-rc.1+** on the same release train. Install Edgelet on each edge node before provisioning:
+Controller manages Edgelet nodes only. Use the Edgelet release that the Controller release notes pair with your Controller version. Builds and tags are identical on both mirrors.
 
 | Channel | GitHub repo | Container image |
 |---------|-------------|-----------------|
-| **Eclipse (canonical)** | [eclipse-iofog/edgelet](https://github.com/eclipse-iofog/edgelet) | `ghcr.io/eclipse-iofog/edgelet:<tag>` |
-| **Datasance mirror** | [Datasance/edgelet](https://github.com/Datasance/edgelet) | `ghcr.io/datasance/edgelet:<tag>` |
+| Eclipse (canonical) | [eclipse-iofog/edgelet](https://github.com/eclipse-iofog/edgelet) | `ghcr.io/eclipse-iofog/edgelet:<tag>` |
+| Datasance mirror | [Datasance/edgelet](https://github.com/Datasance/edgelet) | `ghcr.io/datasance/edgelet:<tag>` |
 
-**Pin:** use an Edgelet release tag that matches your Controller version (e.g. **`v1.0.0-rc.1`** with Controller **`v3.8.0`**). Identical builds and tags on both mirrors.
-
-### Eclipse (canonical)
+Install Edgelet on each node, point it at the Controller and provision it:
 
 ```bash
-curl -fsSL https://github.com/eclipse-iofog/edgelet/releases/download/v1.0.0-rc.1/install.sh -o install.sh
+curl -fsSL https://github.com/eclipse-iofog/edgelet/releases/download/<tag>/install.sh -o install.sh
 chmod +x install.sh
-sudo ./install.sh --version=v1.0.0-rc.1
+sudo ./install.sh --version=<tag>
 edgelet config --a http://<controller-host>:51121/api/v3/
 edgelet provision <provisioning-key>
 ```
 
-### Datasance mirror
-
-```bash
-curl -fsSL https://github.com/Datasance/edgelet/releases/download/v1.0.0-rc.1/install.sh -o install.sh
-chmod +x install.sh
-sudo ./install.sh --version=v1.0.0-rc.1
-edgelet config --a http://<controller-host>:51121/api/v3/
-edgelet provision <provisioning-key>
-```
-
-Edgelet docs: [eclipse-iofog/edgelet](https://github.com/eclipse-iofog/edgelet/blob/main/docs/edgelet/README.md)
+On the Datasance mirror, download `install.sh` from `https://github.com/Datasance/edgelet/releases/download/<tag>/install.sh`. Edgelet docs: [eclipse-iofog/edgelet](https://github.com/eclipse-iofog/edgelet/blob/main/docs/edgelet/README.md).
 
 ## Full platform install
 
-For production ECN / PoT deployments, use the unified platform CLI for your product line:
+For a full platform install, use the CLI for your product line:
 
 | Product | CLI | Documentation |
 |---------|-----|---------------|
@@ -121,14 +109,8 @@ API: `http://localhost:51121` · Console (embedded or split): set `CONSOLE_URL` 
 
 ## Documentation
 
-| Topic | Doc |
-|-------|-----|
-| Architecture | [docs/architecture.md](docs/architecture.md) |
-| RBAC | [docs/rbac-reference.md](docs/rbac-reference.md) |
-| OIDC (embedded and external) | [docs/oidc-configuration.md](docs/oidc-configuration.md) |
-| External OIDC client | [docs/external-oidc-client-setup.md](docs/external-oidc-client-setup.md) |
-| External OIDC providers | [docs/external-oidc-providers.md](docs/external-oidc-providers.md) |
+The reference docs are in [docs/](docs/README.md). Start with [Controller architecture](docs/architecture.md) and [Controller configuration](docs/controller-config.md). The HTTP API is described in [docs/swagger.yaml](docs/swagger.yaml).
 
 ## License
 
-[EPL-2.0](LICENSE) — see [NOTICE](NOTICE) for attribution.
+[EPL-2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

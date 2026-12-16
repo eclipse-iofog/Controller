@@ -1,96 +1,88 @@
-# WebSocket exec & log sessions — operator guide
-
-**Audience:** Platform operators running Controller in production  
-
+---
+title: Exec and log sessions
+description: Run Controller exec and log WebSocket sessions behind a proxy, across replicas and through a shutdown. Limits, relay backends, keepalive and metrics.
+audience: operator
 ---
 
-## Overview
+# Exec and log sessions
 
-Controller exposes **interactive exec** and **log streaming** over WebSocket on the API port (default **51121**). Sessions pair an operator browser/CLI client (Bearer JWT) with an Edgelet agent (fog token). In multi-replica deployments, cross-replica relay uses a **relay backend** selected at startup by **`nats.enabled`** (Plan 18, R102): **AMQP** router queues when `false`, **NATS Core** on the platform hub when `true`.
+This page covers the WebSocket sessions the Controller opens for an exec shell and for a log stream. It is for operators who run the Controller behind an ingress, with more than one replica, or both. The keys it names are in [Controller configuration](../controller-config.md#websocket).
 
----
+## How a session works
 
-## HTTPS and authentication
+A session joins two WebSockets on the API port. The user side carries a bearer token. The node side is Edgelet, which authenticates with its node token.
 
-| Requirement | Detail |
-|-------------|--------|
-| **HTTPS-only WS** | Set `CONTROLLER_PUBLIC_URL` to `https://…` and terminate TLS at ingress or the Controller listener (`TLS_PATH_*`). WebSocket upgrades must use `wss://`. |
-| **User auth** | Bearer JWT via `Authorization` header or `?token=` query param (browser Console). RBAC: `execSessions`, `logs`, `systemExecSessions`, `systemLogs`. |
-| **Agent auth** | Fog token on `/api/v3/agent/exec/*` and `/api/v3/agent/logs/*` — OIDC does **not** apply to agent routes. |
+1. The user opens a WebSocket. The Controller records a pending session and sets a change flag for the node.
+2. Edgelet reads the flag, lists its pending sessions and opens its own WebSocket for each one.
+3. The Controller relays frames between the two sockets until one side closes.
 
-> **Plan 17 (MS exec):** Open exec with **direct WebSocket** — `wss://…/api/v3/microservices/exec/:uuid` (app MS) or `…/system/exec/:uuid` (system MS). **No** `POST …/exec` before connect. Up to **5** concurrent exec sessions per microservice. Agent discovers sessions via `GET /api/v3/agent/exec/sessions` and connects `WS /api/v3/agent/exec/microservice/:uuid/:sessionId`. Fog node debug: `POST/DELETE /api/v3/iofog/:uuid/exec` provisions the debug system MS, then **`WS …/microservices/system/exec/:debugMsUuid`** (not the app exec path). Full spec: [17-multi-exec-sessions.md](../.cursor/controllerv3.8/docs/17-multi-exec-sessions.md).
+| Session | User route | Node route |
+| --- | --- | --- |
+| Exec into a microservice | `/api/v3/microservices/exec/{uuid}` | `/api/v3/agent/exec/microservice/{uuid}/{sessionId}` |
+| Exec into a system microservice | `/api/v3/microservices/system/exec/{uuid}` | Same as above |
+| Microservice logs | `/api/v3/microservices/{uuid}/logs` | `/api/v3/agent/logs/microservice/{uuid}/{sessionId}` |
+| System microservice logs | `/api/v3/microservices/system/{uuid}/logs` | Same as above |
+| Node logs | `/api/v3/iofog/{uuid}/logs` | `/api/v3/agent/logs/iofog/{uuid}/{sessionId}` |
 
-### Ingress log redaction (required)
+To open a shell on the node itself, call `POST /api/v3/iofog/{uuid}/exec` first. The Controller deploys a debug system microservice on the node. Then open an exec session on that microservice with the system exec route. `DELETE /api/v3/iofog/{uuid}/exec` removes it.
 
-Browser clients pass JWT in the query string: `wss://controller.example.com/api/v3/microservices/{uuid}/logs?token=…`
+RBAC resources: `execSessions` and `logs` for application microservices, `systemExecSessions` and `systemLogs` for system microservices. See [RBAC reference](../rbac-reference.md).
 
-**Configure ingress / reverse proxy access logs to redact `token` query parameters.** Example nginx:
+## Limits
 
-```nginx
-log_format ws_redacted '$remote_addr - [$time_local] "$request" $status '
-                       '"$http_referer" "$http_user_agent"';
-# Use map or custom log filter to strip ?token=… before writing logs.
-```
+| Limit | Default | Key |
+| --- | --- | --- |
+| Exec sessions per microservice | 5 | `execMaxConcurrentPerResource` |
+| Time an exec session waits for the node | 60 seconds | `execPendingTimeoutMs` |
+| Longest exec session | 8 hours | `execMaxDurationMs` |
+| Log sessions per microservice or node | 5 | `logMaxConcurrentPerResource` |
+| Time a log session waits for the node | 120 seconds | `logPendingTimeoutMs` |
+| Idle log session | 2 hours | `logIdleTimeoutMs` |
+| Lines in a log tail | 5,000 | `logTailMaxLines` |
+| Open WebSockets per client address | 10 | `security.maxConnectionsPerIp` |
+| New WebSockets per client address per minute | 60 | `security.maxRequestsPerMinute` |
 
-Without redaction, long-lived bearer tokens may appear in load balancer logs.
+The session keys sit under `server.webSocket.session`, the security keys under `server.webSocket.security`. The Controller relays log lines live and doesn't store them. It records connect and disconnect as audit events.
 
----
+`server.webSocket.session.replicaMaxConcurrentWs` (500) and `server.webSocket.ha.crossReplicaRequiresAmqp` are in `config.yaml`, but they have no effect. There is no cap on WebSockets per replica. See [WebSocket keys with no effect](../controller-config.md#websocket-keys-with-no-effect).
 
-## Multi-replica HA
+## Behind a proxy or ingress
 
-Relay transport is selected **once at startup** from existing platform config — **no separate relay env var** (R102):
+- Serve the API over HTTPS. Set `CONTROLLER_PUBLIC_URL` to an `https://` URL and terminate TLS at the ingress or on the Controller (`TLS_*`). Clients then connect with `wss://`.
+- Set `TRUST_PROXY` to the number of proxy hops in front of the Controller, or `true` for one hop. The per-address limits then count the client address the proxy forwarded, not the proxy. With `TRUST_PROXY` off, the Controller ignores `X-Forwarded-For`.
+- Redact the `token` query parameter in proxy access logs. A browser can't set headers on a WebSocket, so EdgeOps Console sends its bearer token as `?token=`. Without redaction the token lands in your logs.
 
-| `nats.enabled` | Cross-replica relay backend |
-|----------------|----------------------------|
-| `false` (default) | **AMQP** — Skupper-style router queues via `WebSocketQueueService` |
-| `true` | **NATS Core** — hub pub/sub subjects `controller.relay.v1.*` via `NatsRelayTransport` |
+## More than one replica
 
-Set `NATS_ENABLED=true` only when the platform NATS hub is deployed and all Controller replicas share the same value.
+When the user and the node reach different replicas, the replicas relay frames between them. `nats.enabled` picks the relay backend once, at startup. Give every replica the same value.
 
-| Setting | Default | Env |
-|---------|---------|-----|
-| Cross-replica requires relay backend | `true` | `WS_HA_CROSS_REPLICA_REQUIRES_AMQP` |
-| Fail fast when relay backend down | `true` | `WS_HA_FAIL_FAST_ON_ROUTER_UNAVAILABLE |
+| `nats.enabled` | Relay backend |
+| --- | --- |
+| `true` (the default) | NATS on the hub. The Controller creates its own NATS account and user, `controller-account` and `controller-user`, which can only use subjects under `controller.relay.v1.` |
+| `false` | AMQP queues on the router. Each replica keeps a pool of 8 connections (`server.webSocket.relay.amqp.poolSize`) |
 
-> Env names retain `AMQP`/`ROUTER` for backward compatibility; semantics apply to the **active relay backend** (AMQP or NATS) per R112.
+The Controller finds the hub by these addresses, in order:
 
-### AMQP relay (`nats.enabled=false`)
+| Control plane | NATS relay | AMQP relay |
+| --- | --- | --- |
+| Kubernetes | `nats-server.{namespace}.svc.cluster.local`, then the hub host | `router.{namespace}.svc.cluster.local`, then the default router host |
+| Remote | `nats.default.svc.bridge.local`, then the hub host | `router.default.svc.bridge.local`, then the default router host |
 
-1. Deploy the **router** system microservice and ensure Controller can reach AMQP (`RouterConnectionManager` pool).
-2. Run **2+ Controller replicas** behind a load balancer with **sticky sessions optional** — cross-replica exec/log uses AMQP queues (`agent-{sessionId}`, `user-{sessionId}`, `logs-user-{sessionId}`).
-3. When the router/AMQP backend is unavailable, new cross-replica sessions close with WebSocket code **1013** (`Router unavailable for cross-replica session`).
+The NATS relay uses the hub client port, `4222` by default. The AMQP relay uses the router messaging port, `5671` by default.
 
-Plan 18 adds an **8-connection AMQP pool** per replica with overflow recovery — intense log streams must not poison other sessions (no router restart required). **Remote CP** resolves **`router.default.svc.bridge.local`** then default router `host`; **Kubernetes CP** resolves **`router.{namespace}.svc.cluster.local`** then default router `host`. Port from `Routers.messagingPort` (default **5671**).
+When the relay backend is down, the Controller closes a new cross-replica session with code `1013` and the reason `Relay unavailable for cross-replica session`. Set `server.webSocket.ha.failFastOnRouterUnavailable` to `false` to skip that check. A session whose user and node reach the same replica doesn't need the relay.
 
-### NATS relay (`nats.enabled=true`)
+## Shutdown
 
-1. Platform NATS hub must be running with `NatsInstances.isHub=true`.
-2. Controller provisions dedicated **`controller`** NATS account/user (not SYS / `admin-hub`) via NATS auth reconcile.
-3. Cross-replica exec uses subjects `controller.relay.v1.exec.{sessionId}.agent` / `.user`; logs use `controller.relay.v1.log.{sessionId}.user`. Plain TCP to hub — port from `NatsInstances.serverPort` (default **4222**) for every host in the resolver list.
-4. **Remote CP:** Controller resolves **`nats.default.svc.bridge.local`** (Edgelet internal DNS) then hub `host`; both use hub `serverPort`.
-5. **Kubernetes CP:** Controller resolves **`nats-server.{namespace}.svc.cluster.local`** then hub `host`.
-6. Remote ControlPlane replicas connect to the **hub** NATS only — not local fog NATS leaf.
-7. When NATS relay is unavailable, fail-fast semantics match AMQP (close **1013** when configured).
+On `SIGTERM` the Controller drains sessions for up to `drainTimeoutMs` (30 seconds by default):
 
-Same-replica sessions may relay directly without AMQP or NATS when both user and agent land on the same pod.
+1. It refuses new WebSockets.
+2. It closes sessions with code `1001` and the reason `Server draining`.
+3. It deletes the session records and stops the relay.
 
----
-
-## Graceful drain (SIGTERM / Kubernetes preStop)
-
-On shutdown, Controller drains WebSocket sessions for up to **`WS_DRAIN_TIMEOUT_MS`** (default **30s**):
-
-1. Reject new upgrades (`verifyClient` → draining).
-2. Close pending users with code **1001** (`Server draining`).
-3. Send CLOSE frames, clean exec/log session DB rows, tear down relay bridges (AMQP or NATS).
-
-### Kubernetes manifest example
+On Kubernetes, give the pod a grace period longer than the drain timeout:
 
 ```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: controller
 spec:
   template:
     spec:
@@ -100,99 +92,29 @@ spec:
           lifecycle:
             preStop:
               exec:
-                command:
-                  - /bin/sh
-                  - -c
-                  - sleep 5
+                command: ["/bin/sh", "-c", "sleep 5"]
           env:
             - name: WS_DRAIN_TIMEOUT_MS
               value: "30000"
 ```
 
-**Procedure (manual verification):**
+## Keepalive
 
-1. Open an exec or log session against a running pod.
-2. `kubectl delete pod <controller-pod> --grace-period=45`
-3. Confirm the client receives close code **1001** within ~30s and the session row is cleaned up (Plan 17: per-session delete; no global `execEnabled=false` for MS exec).
-4. Confirm replacement pod accepts new sessions.
+The Controller sends a WebSocket ping on every socket every `pingInterval` (30 seconds by default). This keeps quiet sessions open through proxies and Edgelet read deadlines. It doesn't close a socket that misses a pong.
 
----
+A browser can't send WebSocket pings. EdgeOps Console exec terminals send a `CONTROL` message with the payload `keepalive` instead, and the Controller echoes it back. Log sessions receive only and rely on the ping.
 
-## Connection keepalive
+## Metrics
 
-Controller uses **two layers** for long-lived exec/log WebSockets:
+With `ENABLE_TELEMETRY=true` the Controller exports these OpenTelemetry metrics:
 
-| Layer | Mechanism | Peers |
-|-------|-----------|-------|
-| **WebSocket protocol** | Server sends RFC 6455 **Ping** frames every **`server.webSocket.pingInterval`** (default **30s**, env **`WS_PING_INTERVAL`**) | All four sockets: user + agent on exec and log paths (Edgelet, potctl, EdgeOps Console browser) |
-| **Application (exec user only)** | MessagePack **`CONTROL`** with payload **`keepalive`** | EdgeOps Console exec terminal — Controller echoes **`keepalive`** to the user socket; browsers cannot send native WS ping frames |
-
-Log streaming does **not** use application-level keepalive (Console `LogViewer` is receive-only). Quiet `follow=true` log sessions rely on WS protocol ping to keep the agent and browser legs alive through ingress and Edgelet read deadlines.
-
-`server.webSocket.pongTimeout` is reserved for future server-side watchdog use; v1 does **not** terminate sessions on missed pongs (Console exec owns the 10s app-level watchdog).
-
----
-
-## Scale SLO (R88)
-
-| Metric | Target |
-|--------|--------|
-| Concurrent WS per replica | **500** (`WS_REPLICA_MAX_CONCURRENT_WS`) |
-| p99 exec pairing latency | **< 5s** |
-| Exec sessions per microservice | **5** concurrent user WS |
-
-Run the load probe locally:
-
-```bash
-nvm use 24
-node test/load/ws-pairing-load.js --pairs 500
-node test/load/ws-pairing-load.js --multi-ms 100
-```
-
-The `--multi-ms` mode creates **5 exec sessions per microservice** (100 MS × 5 = 500 pairs) to validate multi-session pairing latency under the same p99 SLO.
-
-**AMQP profile** (`nats.enabled=false`): run the probe above on a dev machine — it exercises in-process `ExecSessionManager` pairing only (no router required). Record p99 from stdout; target **< 5000 ms**.
-
-**NATS profile** (`nats.enabled=true`): the same probe validates session-manager pairing latency (transport-agnostic SLO). For end-to-end NATS relay validation in staging:
-
-1. Deploy Controller with **`NATS_ENABLED=true`** on **2+ replicas** and a platform NATS hub (`NatsInstances.isHub=true`).
-2. Confirm **`controller`** NATS account reconcile succeeded (NATS auth logs).
-3. Run cross-replica exec/log sessions (user on replica A, agent on replica B) while recording OTEL **`ws_pairing_duration_ms`** p99.
-4. Optionally repeat `node test/load/ws-pairing-load.js --pairs 500` against staging API with agent simulators — same **p99 < 5s** SLO applies.
-
-For production validation, repeat against a staging cluster with real agent simulators and record p99 from Controller OTEL histogram `ws_pairing_duration_ms`.
-
----
-
-## OTEL metrics
-
-Enable `ENABLE_TELEMETRY=true`. Key metrics (`src/websocket/ws-metrics.js`):
-
-| Metric | Type |
-|--------|------|
-| `ws_exec_sessions_active` | gauge |
-| `ws_log_sessions_active` | gauge |
-| `ws_pending_pairings` | gauge |
-| `ws_pairing_duration_ms` | histogram |
-| `ws_amqp_publish_errors` | counter |
-| `ws_amqp_session_saturated` | counter (Plan 18 overflow/backpressure) |
-| `ws_router_pool_connections` | gauge (Plan 18 AMQP pool health) |
-| `ws_router_pool_unsettled` | gauge (Plan 18 AMQP unsettled deliveries) |
-
----
-
-## Session limits (normative)
-
-| Session | Limit |
-|---------|-------|
-| Exec user WS per microservice | **5** (direct WS; no POST/DELETE MS exec REST) |
-| Exec pending (user waits for agent) | **60s** |
-| Exec max duration | **8h** |
-| Log user WS per microservice/fog | **5** |
-| Log pending (user waits for agent) | **120s** |
-| Log idle | **2h** |
-| Log tail max lines | **5000** |
-| WS upgrades per IP per minute | **50** |
-| Active WS per IP | **100** |
-
-See [architecture.md](../architecture.md#websocket-exec--log-sessions) for protocol diagrams.
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `ws_exec_sessions_active` | Up-down counter | Open exec sessions on this replica |
+| `ws_log_sessions_active` | Up-down counter | Open log sessions on this replica |
+| `ws_pending_pairings` | Up-down counter | Exec sessions waiting for the other side |
+| `ws_pairing_duration_ms` | Histogram | Time for an exec session to go from pending to active |
+| `ws_amqp_publish_errors` | Counter | Failed AMQP relay sends |
+| `ws_amqp_session_saturated` | Counter | AMQP relay overflow or publish backpressure events |
+| `ws_router_pool_connections` | Gauge | Healthy AMQP relay connections on this replica |
+| `ws_router_pool_unsettled` | Gauge | AMQP relay messages not yet settled |

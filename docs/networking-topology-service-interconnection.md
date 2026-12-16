@@ -1,6 +1,12 @@
-# Networking topology: service interconnection
+---
+title: Router topology
+description: How the Controller builds the router fabric for each node, with edge and interior roles, upstream links, listeners and certificates.
+audience: operator
+---
 
-Datasance PoT / Eclipse ioFog is secure by default. Service interconnection is the router fabric. An Edgelet agent joins it when you declare the node and its router role. Controller creates the router system microservice, the certificate authorities, the certificates, the listeners, and the upstream connections. Mutual TLS is on for every link that leaves the node. You do not install a certificate authority, write a router config, or open the links by hand.
+# Router topology
+
+Service interconnection runs on the router fabric, which is secure by default. An Edgelet agent joins it when you declare the node and its router role. Controller creates the router system microservice, the certificate authorities, the certificates, the listeners, and the upstream connections. Mutual TLS is on for every link that leaves the node. You do not install a certificate authority, write a router config, or open the links by hand.
 
 How a published Service uses this fabric (`tcpConnector` and `tcpListener`) is in [service-interconnection.md](service-interconnection.md). This document is how the fabric itself is built.
 
@@ -10,7 +16,7 @@ How a published Service uses this fabric (`tcpConnector` and `tcpListener`) is i
 
 An agent needs a name, an architecture, and a host. The router role defaults to `edge`. That is enough for a node that runs workloads and connects inward to the interior routers.
 
-```
+```yaml
 name: plant-a
 archId: 1
 host: 203.0.113.10
