@@ -46,6 +46,12 @@ RUN npm version $PKG_VERSION --allow-same-version --no-git-tag-version
 
 RUN npm pack
 
+# Unpack the module next to its lockfile, so the runtime stage installs the locked versions and overrides.
+RUN mkdir -p /tmp/controller-pkg \
+    && tar -xzf /tmp/controller-*.tgz -C /tmp/controller-pkg --strip-components=1 \
+    && cp /tmp/package-lock.json /tmp/controller-pkg/package-lock.json \
+    && chmod +x /tmp/controller-pkg/src/main.js
+
 
 # ubi9/nodejs-24-minimal:latest — pin manifest list digest for reproducible multi-arch builds
 FROM registry.access.redhat.com/ubi9/nodejs-24-minimal@sha256:94e1482b6fe50b5a99692d4cea62309b54201f405d12766f2ebe37ab49692f29
@@ -85,7 +91,8 @@ ENV NPM_CONFIG_PREFIX=/home/runner/.npm-global
 ENV NPM_CONFIG_CACHE=/home/runner/.npm
 ENV PATH=$PATH:/home/runner/.npm-global/bin
 
-COPY --from=builder /tmp/controller-*.tgz /home/runner/iofog-controller.tgz
+RUN mkdir -p /home/runner/.npm-global/lib/node_modules /home/runner/.npm-global/bin
+COPY --from=builder --chown=runner:runner /tmp/controller-pkg /home/runner/.npm-global/lib/node_modules/controller
 
 ENV PID_BASE=/home/runner
 ENV EDGEOPS_CONSOLE_PATH=/home/runner/static/console
@@ -93,8 +100,13 @@ ENV EDGEOPS_CONSOLE_VERSION=${EDGEOPS_CONSOLE_VERSION}
 ENV CONTROLLER_DISTRIBUTION=${CONTROLLER_DISTRIBUTION}
 ENV RBAC_API_VERSION=${RBAC_API_VERSION}
 
-RUN npm i -g /home/runner/iofog-controller.tgz && \
-  rm -rf /home/runner/iofog-controller.tgz && \
+# Same location and command as `npm i -g`, but from the lockfile. --ignore-scripts skips the root
+# prepare script (lint); `npm rebuild` runs the dependencies' install scripts, then the postinstall runs.
+RUN cd /home/runner/.npm-global/lib/node_modules/controller && \
+  npm ci --omit=dev --legacy-peer-deps --ignore-scripts && \
+  npm rebuild && \
+  node scripts/scripts-api.js postinstall && \
+  ln -s ../lib/node_modules/controller/src/main.js /home/runner/.npm-global/bin/iofog-controller && \
   iofog-controller config dev-mode --on
 
 RUN rm -rf /home/runner/.npm-global/lib/node_modules/controller/src/data/sqlite_files/*

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Container image dependencies** — the image installs the Controller's production dependencies from `package-lock.json` with `npm ci --omit=dev`, so it gets the same versions and `overrides` as CI and the audit. Before, `npm i -g` of the packed module resolved dependencies afresh and ignored both. The install path, the `iofog-controller` command and the start command are unchanged.
+
+## [v3.9.5]
+
 ### Added
 
 - **NATS topology `jsDomain`** — each NATS node on `/api/v3/network-topology/nats/nodes`, the NATS overview, the subgraph, and node detail includes `jsDomain`. A hub or server reports the Controller namespace. A leaf reports the agent name, or `null` when the agent row is missing.
