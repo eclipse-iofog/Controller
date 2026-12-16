@@ -38,7 +38,7 @@ Set these as GitHub **Actions variables** (`Settings â†’ Secrets and variables â
 | `RBAC_API_VERSION` | `iofog.org/v3` | `datasance.com/v3` |
 | `EDGEOPS_CONSOLE_REPO` | `https://github.com/eclipse-iofog/edgeops-console` | `https://github.com/Datasance/edgeops-console` |
 | `EDGEOPS_CONSOLE_FLAVOR` | `iofog` | `datasance` |
-| `EDGEOPS_CONSOLE_VERSION` | Console release tag (optional; default `1.0.0`) | same |
+| `EDGEOPS_CONSOLE_VERSION` | Console release tag (optional; default `v1.2.0`) | same |
 
 Docker build passes these as build-args for OCI labels and baked runtime flavor env.
 
