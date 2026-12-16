@@ -1,0 +1,45 @@
+{
+  "subject": {
+    "name": "controller",
+    "purl": "pkg:npm/controller",
+    "license": "EPL-2.0",
+    "note": "Source tree of the Controller. This document does not describe one build."
+  },
+  "namespace": "https://github.com/eclipse-iofog/Controller/sbom/",
+  "propPrefix": "controller:",
+  "npm": [{"dir": ""}],
+  "components": [
+    {
+      "name": "SQLite",
+      "version": "3.52.0",
+      "purl": "pkg:generic/sqlite@3.52.0",
+      "type": "library",
+      "scope": "required",
+      "license": "blessing",
+      "closures": ["npm"],
+      "note": "C library bundled in the sqlite3 package (deps/sqlite-autoconf-3520000.tar.gz) and compiled into its native addon.",
+      "containedBy": "pkg:npm/sqlite3@6.0.1"
+    },
+    {
+      "name": "edgeops-console",
+      "version": "v1.2.0",
+      "purl": "pkg:github/Datasance/edgeops-console@v1.2.0",
+      "type": "application",
+      "scope": "required",
+      "license": "EPL-2.0",
+      "closures": ["image"],
+      "note": "Built from its release tag by the Dockerfile (EDGEOPS_CONSOLE_VERSION) and served from the image. Its own dependencies are in its SBOM."
+    }
+  ],
+  "text": {
+    "intro": [
+      "This file describes the **source tree** of the Controller: which npm packages `package-lock.json` resolves, at which versions, under which licenses. It also lists the SQLite library bundled in `sqlite3` and the EdgeOps Console release that the image embeds.",
+      "The image installs production dependencies from `package-lock.json` with `npm ci --omit=dev`, so the required components below are what it ships. `sbom.cdx.json` and `sbom.spdx.json` list every component below that has a version. This file does not describe the base image or its OS packages."
+    ],
+    "scopes": {
+      "required": "A production dependency in `package-lock.json`, a library bundled in one, or the embedded console",
+      "optional": "A development dependency: lint, test and build tooling. It is not installed in the image.",
+      "excluded": "Not used here"
+    }
+  }
+}
