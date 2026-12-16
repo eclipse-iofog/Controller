@@ -1,6 +1,6 @@
 openapi : "3.0.0"
 info:
-  version: 3.9.5
+  version: 3.9.6
   title: Cloud Native Controller for Edge Native Workloads
 paths:
   /live:
