@@ -18,3 +18,4 @@ iofogcontroller-*.tgz
 iofog-iofogcontroller-*.tgz
 .env
 src/iofog-controller.pid
+controller-*.tgz
