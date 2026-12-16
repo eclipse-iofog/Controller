@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Dockerfile base image digest pins refreshed for **`node:24-bookworm`** (console-builder and builder) and **`ubi9/nodejs-24-minimal`**.
+
+## [v3.9.5]
+
 ### Added
 
 - **NATS topology `jsDomain`** — each NATS node on `/api/v3/network-topology/nats/nodes`, the NATS overview, the subgraph, and node detail includes `jsDomain`. A hub or server reports the Controller namespace. A leaf reports the agent name, or `null` when the agent row is missing.
