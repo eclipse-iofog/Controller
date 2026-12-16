@@ -12,16 +12,16 @@ server:
   publicUrl: "https://localhost:51121"           # Canonical external URL (CONTROLLER_PUBLIC_URL); https required in prod unless auth.insecureAllowHttp
   trustProxy: false       # Honor X-Forwarded-* when behind reverse proxy (TRUST_PROXY)
   webSocket:
-    perMessageDeflate: false
-    allowExtensions: false        # Disable all extensions
+    perMessageDeflate: false     # No effect: compression is always off
+    allowExtensions: false        # No effect: no extensions are negotiated
     pingInterval: 30000             # Ping interval in milliseconds (30 seconds)
-    pongTimeout: 10000             # Pong timeout in milliseconds (10 seconds)
-    handshakeTimeout: 10000      # 10 seconds
-    maxPayload: 1048576          # 1MB
-    maxFrameSize: 65536          # 64KB
+    pongTimeout: 10000             # No effect
+    handshakeTimeout: 10000      # No effect
+    maxPayload: 1048576          # No effect: security.maxPayload applies
+    maxFrameSize: 65536          # No effect: security.maxPayload applies
     session:
-      timeout: 3600000             # Legacy idle fallback (ms); exec uses execMaxDurationMs
-      maxConnections: 100          # Maximum connections per session
+      timeout: 3600000             # No effect: execMaxDurationMs and logIdleTimeoutMs apply
+      maxConnections: 100          # No effect: exec/logMaxConcurrentPerResource apply
       cleanupInterval: 30000       # Session cleanup interval (30 seconds)
       execPendingTimeoutMs: 60000  # Exec: user wait for agen
       execMaxDurationMs: 28800000  # Exec: max active session 8h
@@ -30,7 +30,7 @@ server:
       logIdleTimeoutMs: 7200000    # Log: idle session 2h
       logMaxConcurrentPerResource: 5  # Log: max user WS per MS or fog
       logTailMaxLines: 5000        # Log: tail query param max
-      replicaMaxConcurrentWs: 500    # Scale SLO per replica
+      replicaMaxConcurrentWs: 500    # No effect: no per-replica cap
       drainTimeoutMs: 30000        # Graceful drain on SIGTERM/preStop
     relay:
       amqp:
@@ -42,7 +42,7 @@ server:
         maxPendingMessages: 8192
         publishTimeoutMs: 5000
     ha:
-      crossReplicaRequiresAmqp: true   # Cross-replica exec/log relay requires AMQP router
+      crossReplicaRequiresAmqp: true   # No effect
       failFastOnRouterUnavailable: true
     security:
       maxConnectionsPerIp: 10

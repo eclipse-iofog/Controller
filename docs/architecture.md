@@ -166,15 +166,13 @@ When the user and the node reach different Controller replicas, the replicas rel
 
 The Controller and Edgelet share the node API under `/api/v3/agent/`. Deploy a Controller and an Edgelet release from the same release line. Edgelet keeps the full description of the contract. The points below are the ones operators meet most often.
 
-- Provisioning sends the provisioning key, the architecture (`type`) and optionally the container engine (`engine`). The Controller stores the engine as `containerEngine` and returns a node uuid and a private key.
+- Provisioning sends the provisioning key, the architecture (`type`: 0 auto, 1 amd64, 2 arm64, 3 riscv64, 4 arm) and optionally the container engine (`engine`). The Controller stores the engine as `containerEngine` and returns a node uuid and a private key.
 - The node polls `GET /api/v3/agent/config/changes`. The flags are `config`, `version`, `reboot`, `deleteNode`, `microserviceList`, `microserviceConfig`, `registries`, `tunnel`, `prune`, `routerChanged`, `volumeMounts`, `execSessions`, `models`, `runtimeClasses`, `microserviceModels`, `knowledge` and `microserviceKnowledge`.
 - Each entry of `GET /api/v3/agent/microservices` carries `isRouter`, `isNats` and `isController`, and `supplementalGroups` (always present, `[]` when empty).
 - On a system node, Edgelet registers its Controller microservice with `POST /api/v3/agent/controller/register`. The Controller stores it in the application `system-{nodeName}` with `isController: true`. Users can't delete it.
 - Microservice `volumeMappings` of `type: volume` accept `scope: private` (the default) or `scope: shared`. A shared volume is shared by name across that node. Edgelet reclaims volumes; the Controller doesn't prune them.
 - Models (`/api/v3/models`) and knowledge (`/api/v3/knowledge`) are linked to nodes. A node reads only the rows linked to it.
 - Microservice service accounts use roles in the API group `edgelet.iofog.org/v1`. See [RBAC reference](rbac-reference.md#edgelet-service-account-roles).
-
-<!-- TODO(verify): the provision schema (src/schemas/agent.js) accepts `type` 0 to 2, while architectures 3 (riscv64) and 4 (arm) exist. Engineer to confirm whether riscv64 and arm nodes can provision. -->
 
 ## Database
 

@@ -44,7 +44,7 @@ RBAC resources: `execSessions` and `logs` for application microservices, `system
 
 The session keys sit under `server.webSocket.session`, the security keys under `server.webSocket.security`. The Controller relays log lines live and doesn't store them. It records connect and disconnect as audit events.
 
-<!-- TODO(verify): server.webSocket.session.replicaMaxConcurrentWs (500) and server.webSocket.ha.crossReplicaRequiresAmqp are in config.yaml, but src/ doesn't read them. Engineer to confirm they have no effect before the page says so. -->
+`server.webSocket.session.replicaMaxConcurrentWs` (500) and `server.webSocket.ha.crossReplicaRequiresAmqp` are in `config.yaml`, but they have no effect. There is no cap on WebSockets per replica. See [WebSocket keys with no effect](../controller-config.md#websocket-keys-with-no-effect).
 
 ## Behind a proxy or ingress
 

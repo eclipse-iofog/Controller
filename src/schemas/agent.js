@@ -2,7 +2,7 @@ const agentProvision = {
   id: '/agentProvision',
   type: 'object',
   properties: {
-    type: { type: 'integer', minimum: 0, maximum: 2 },
+    type: { type: 'integer', minimum: 0, maximum: 4 },
     key: { type: 'string' }
   },
   required: ['type', 'key'],
