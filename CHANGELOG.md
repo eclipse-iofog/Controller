@@ -6,6 +6,10 @@
 
 - **Signed images with SBOM and provenance** — the release workflow attaches a BuildKit SBOM and SLSA provenance attestation to the pushed image and signs the image index with keyless cosign. Verify with `cosign verify <image>@<digest> --certificate-identity-regexp '^https://github.com/<owner>/Controller/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`.
 
+### Fixed
+
+- **Configuration docs** — `docs/controller-config.md` and the `config.yaml` comments now show the real defaults: `vault.basePath` is `iofog/$namespace/secrets` and `otel.serviceName` is `iofog-controller`. They said `pot/$namespace/secrets` and `pot-controller`. The external OIDC examples use the client ID `controller`, the value the Controller falls back to. Behaviour is unchanged.
+
 ## [v3.9.6]
 
 ### Added

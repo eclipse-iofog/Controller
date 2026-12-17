@@ -333,7 +333,7 @@ The whole `vault:` block is commented out. These variables create it.
 |---|---|---|
 | `vault.enabled` | `false` | `VAULT_ENABLED` |
 | `vault.provider` | `hashicorp` | `VAULT_PROVIDER` |
-| `vault.basePath` | `pot/$namespace/secrets` | `VAULT_BASE_PATH` |
+| `vault.basePath` | `iofog/$namespace/secrets` | `VAULT_BASE_PATH` |
 | `vault.hashicorp.address` | `http://localhost:8200` | `VAULT_HASHICORP_ADDRESS` |
 | `vault.hashicorp.token` | empty | `VAULT_HASHICORP_TOKEN` |
 | `vault.hashicorp.mount` | `kv` | `VAULT_HASHICORP_MOUNT` |
@@ -370,7 +370,7 @@ The whole `otel:` block is commented out. Unlike every other section, a set `OTE
 | YAML | Default in the comment | Environment variable |
 |---|---|---|
 | `otel.enabled` | `false` | `ENABLE_TELEMETRY` |
-| `otel.serviceName` | `pot-controller` | `OTEL_SERVICE_NAME` |
+| `otel.serviceName` | `iofog-controller` | `OTEL_SERVICE_NAME` |
 | `otel.endpoint` | `http://localhost:4318/v1/traces` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `otel.protocol` | `http/protobuf` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
 | `otel.headers` | empty | `OTEL_EXPORTER_OTLP_HEADERS` |

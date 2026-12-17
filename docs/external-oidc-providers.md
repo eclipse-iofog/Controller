@@ -122,7 +122,7 @@ Access token `aud` must equal `OIDC_CLIENT_ID`.
 https://auth.example.com/realms/{realm}
 ```
 
-**Client** (`pot-controller` or your `OIDC_CLIENT_ID`)
+**Client** (`controller` or your `OIDC_CLIENT_ID`)
 
 | Setting | Value |
 |---------|-------|
