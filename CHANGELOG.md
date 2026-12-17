@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Signed images with SBOM and provenance** — the release workflow attaches a BuildKit SBOM and SLSA provenance attestation to the pushed image and signs the image index with keyless cosign. Verify with `cosign verify <image>@<digest> --certificate-identity-regexp '^https://github.com/<owner>/Controller/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`.
+
 ## [v3.9.6]
 
 ### Added
