@@ -315,6 +315,48 @@ async function _ensureNatsCertificates (fog, transaction) {
   }
 }
 
+/**
+ * Add the active account delete claims to a resolver bundle under
+ * `<account public key>.delete-claim`. Every bundle gets every active claim: a
+ * server that never held the account only records a tombstone for it.
+ */
+async function _appendDeleteClaims (jwtBundle, transaction) {
+  const deleteClaims = await NatsAuthService.listActiveDeleteClaims(transaction)
+  for (const deleteClaim of deleteClaims || []) {
+    jwtBundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+  }
+  return jwtBundle
+}
+
+function _accountKeysLeavingBundle (previousData, nextBundle) {
+  if (!previousData || typeof previousData !== 'object') {
+    return []
+  }
+  const next = nextBundle || {}
+  return Object.keys(previousData)
+    .filter((key) => key.endsWith('.jwt') && !(key in next))
+    .map((key) => key.slice(0, -'.jwt'.length))
+}
+
+/**
+ * Write a resolver bundle ConfigMap. Account keys that leave the bundle and that no
+ * account row holds any more get a delete claim first, so servers can drop them.
+ */
+async function _ensureJwtBundleConfigMap (name, jwtBundle, transaction) {
+  const existing = await ConfigMapManager.getConfigMap(name, transaction)
+  const leaving = _accountKeysLeavingBundle(existing && existing.data, jwtBundle)
+  if (leaving.length > 0) {
+    const created = await NatsAuthService.ensureDeleteClaimsForAccountKeys(leaving, transaction)
+    for (const deleteClaim of created || []) {
+      jwtBundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+    }
+    if (created && created.length > 0) {
+      await NatsAuthService.enqueueNatsReconcileOutbox({ reason: 'auth-mutation' }, transaction)
+    }
+  }
+  return _ensureConfigMap(name, jwtBundle, transaction)
+}
+
 async function _buildJwtBundle (fog, forLeaf = false, transaction) {
   const jwtBundle = {}
   if (forLeaf) {
@@ -340,7 +382,7 @@ async function _buildJwtBundle (fog, forLeaf = false, transaction) {
       jwtBundle[`${account.publicKey}.jwt`] = account.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _buildHubJwtBundle (transaction) {
@@ -368,7 +410,7 @@ async function _buildHubJwtBundle (transaction) {
       jwtBundle[`${relayAccount.publicKey}.jwt`] = relayAccount.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _localLeafAppIds (fog, transaction) {
@@ -471,7 +513,7 @@ async function _buildJwtBundleFromMaps (fog, forLeaf, maps, transaction) {
       jwtBundle[`${account.publicKey}.jwt`] = account.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _buildLeafCredsConfigMap (fog, natsInstance, transaction) {
@@ -571,7 +613,7 @@ async function ensureLeafCredsForFog (fogUuid, transaction) {
   if (natsInstance.isLeaf) {
     await _buildLeafRemotes(fog, natsInstance, transaction)
     const jwtBundle = await _buildJwtBundle(fog, natsInstance.isLeaf, transaction)
-    const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
+    const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
     await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
   }
 }
@@ -743,10 +785,21 @@ async function _patchK8sHubConfigMapClusterRoutesExternal (desiredControllerRout
 async function _patchK8sJwtBundleExternal (fullServerJwtBundle) {
   const existing = await K8sClient.getConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, { ignoreNotFound: true })
   const existingData = existing && existing.data ? existing.data : null
-  const newHash = _configMapDataHash(fullServerJwtBundle)
+  const bundle = { ...fullServerJwtBundle }
+  const leaving = _accountKeysLeavingBundle(existingData, bundle)
+  if (leaving.length > 0) {
+    const created = await runInTransaction(
+      (transaction) => NatsAuthService.ensureDeleteClaimsForAccountKeys(leaving, transaction),
+      { priority: PRIORITY_BACKGROUND, label: 'nats.k8sHubBundleDeleteClaims' }
+    )
+    for (const deleteClaim of created || []) {
+      bundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+    }
+  }
+  const newHash = _configMapDataHash(bundle)
   const unchanged = existingData && _configMapDataHash(existingData) === newHash
   if (!unchanged) {
-    await K8sClient.patchConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, { data: fullServerJwtBundle }, { ignoreNotFound: true })
+    await K8sClient.replaceConfigMapData(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, bundle, { ignoreNotFound: true })
   }
 }
 
@@ -1489,11 +1542,11 @@ async function ensureNatsForFogAuthPrepDb (fog, natsConfig, prep, transaction) {
 
   if (isLeaf) {
     const jwtBundle = await _buildJwtBundle(fog, true, transaction)
-    const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
+    const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
     await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
   } else {
     const fullJwtBundle = await _buildHubJwtBundle(transaction)
-    await _ensureConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullJwtBundle, transaction)
+    await _ensureJwtBundleConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullJwtBundle, transaction)
   }
 
   let sysCredsSecretName = null
@@ -2144,7 +2197,7 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
   }
 
   const fullServerJwtBundle = await _buildHubJwtBundle(transaction)
-  await _ensureConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullServerJwtBundle, transaction)
+  await _ensureJwtBundleConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullServerJwtBundle, transaction)
 
   for (const fog of candidateFogs) {
     const natsMicroservice = systemNatsMicroserviceByFog.get(fog.uuid)
@@ -2181,7 +2234,7 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
       const isServerMode = !natsInstance.isLeaf
       if (natsInstance.isLeaf) {
         const leafJwtBundle = await _buildJwtBundleFromMaps(fog, true, maps, transaction)
-        const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), leafJwtBundle, transaction)
+        const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), leafJwtBundle, transaction)
         await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
       } else {
         await _ensureVolumeMount(natsJwtDirMount(fog), { configMapName: K8S_NATS_JWT_BUNDLE_CONFIG_MAP }, transaction)
@@ -2518,6 +2571,9 @@ module.exports = {
   _computeLeafRemotesForInstance,
   _renderAndPersistNatsConfig,
   _buildJwtBundle,
+  _buildHubJwtBundle,
+  _ensureJwtBundleConfigMap,
+  _patchK8sJwtBundleExternal,
   _buildLeafCredsConfigMap,
   _getAffectedFogUuidsForApplication
 }
