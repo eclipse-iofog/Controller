@@ -107,6 +107,16 @@ describe('NATS Service', () => {
       expect(content).to.include('port:')
       expect(content).to.include('jetstream')
     })
+
+    it('every server and leaf template lets the resolver accept delete claims', () => {
+      const fs = require('fs')
+      const path = require('path')
+      for (const name of ['server.conf', 'server-no-cluster.conf', 'leaf.conf']) {
+        const content = fs.readFileSync(path.join(__dirname, '../../../src/templates/nats', name), 'utf8')
+        expect(content, name).to.match(/^\s*allow_delete:\s*true\s*$/m)
+        expect(content, name).to.not.match(/allow_delete:\s*false/)
+      }
+    })
   })
 
   describe('K8s NATS ConfigMaps', () => {
@@ -895,6 +905,7 @@ describe('NATS Service', () => {
       $sandbox.stub(NatsAuthService, 'ensureLeafUserForAccount').resolves({
         user: { name: 'leaf-regional', credsSecretName: 'creds-regional' }
       })
+      $sandbox.stub(NatsAuthService, 'revokeStaleLeafUsersForFog').resolves(0)
       $sandbox.stub(NatsAuthService, 'ensureLeafSystemAccountUser').resolves({
         account: { name: 'SYS-leaf-regional' },
         user: { name: 'leaf-regional', credsSecretName: 'creds-sys' }
@@ -934,6 +945,8 @@ describe('NATS Service', () => {
         transaction,
         regional.natsMicroserviceUuid
       )
+      expect(NatsAuthService.revokeStaleLeafUsersForFog).to.have.been.calledOnceWith(regional, [70], transaction)
+      expect(NatsAuthService.revokeStaleLeafUsersForFog).to.have.been.calledBefore(NatsAuthService.ensureLeafUserForAccount)
       const created = ConfigMapService.createConfigMapEndpoint.firstCall.args[0]
       expect(created.data['billing/leaf-regional.creds']).to.equal('regional-cred-body')
       expect(Object.keys(created.data).some((key) => key.includes('factory'))).to.equal(false)
