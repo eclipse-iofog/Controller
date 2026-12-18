@@ -522,13 +522,19 @@ async function _buildLeafCredsConfigMap (fog, natsInstance, transaction) {
     transaction
   )
   if (!upstreamConnections || upstreamConnections.length === 0) {
+    await NatsAuthService.revokeStaleLeafUsersForFog(fog, [], transaction)
     return
   }
 
   const appIds = await _getLeafAppIds(fog, transaction)
-  const credsData = {}
+  const accounts = []
   for (const appId of appIds) {
-    const account = await NatsAuthService.ensureAccountForApplication(appId, transaction)
+    accounts.push(await NatsAuthService.ensureAccountForApplication(appId, transaction))
+  }
+  await NatsAuthService.revokeStaleLeafUsersForFog(fog, accounts.map((account) => account.id), transaction)
+
+  const credsData = {}
+  for (const account of accounts) {
     const { user } = await NatsAuthService.ensureLeafUserForAccount(account.id, slugifyName(fog.name), transaction, fog.natsMicroserviceUuid || null)
     try {
       const secret = await SecretService.getSecretEndpoint(user.credsSecretName, transaction)

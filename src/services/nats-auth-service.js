@@ -17,7 +17,7 @@ const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manage
 const { runInTransaction, PRIORITY_BACKGROUND, schedulePostCommitBackground } = require('../helpers/transaction-runner')
 const logger = require('../logger')
 const NatsSystemRules = require('../config/nats-system-rules')
-const { slugifyName } = require('../helpers/system-naming')
+const { slugifyName, getSystemMicroserviceName } = require('../helpers/system-naming')
 
 const OPERATOR_SEED_SECRET = 'nats-operator-seed'
 const SYSTEM_ACCOUNT_NAME = 'SYS'
@@ -515,7 +515,8 @@ async function getLeafSystemArtifactSecretNames (fog, transaction) {
 }
 
 /**
- * Deletes leaf system account, its user(s), and their secrets for a fog. Idempotent if already gone.
+ * Revokes the fog's leaf users in application accounts, then deletes the leaf system
+ * account, its user(s), and their secrets. Idempotent if already gone.
  * Call when cleaning up a leaf instance or when transitioning a fog from leaf to server.
  * @param {object} fog
  * @param {object} transaction
@@ -523,6 +524,7 @@ async function getLeafSystemArtifactSecretNames (fog, transaction) {
 async function deleteLeafSystemArtifactsForFog (fog, transaction) {
   const operator = await NatsOperatorManager.findOne({}, transaction)
   if (!operator) return
+  await revokeStaleLeafUsersForFog(fog, [], transaction)
   const name = leafSystemAccountName(fog)
   const account = await NatsAccountManager.findOne({ name, operatorId: operator.id, isLeafSystem: true }, transaction)
   if (!account) return
@@ -1080,6 +1082,90 @@ async function ensureLeafUserForAccount (accountId, fogName, transaction, natsIn
   }
 }
 
+const LEAF_USER_PREFIX = 'leaf-'
+
+/**
+ * Revokes the leaf users of one agent in every account it no longer bridges.
+ * A leaf user is a non-bearer user with the default leaf user rule. It belongs to
+ * the agent when its name is `leaf-<agent name>`, or when it is linked to the
+ * agent's NATS microservice. A user linked by microservice under an older agent
+ * name is always revoked, since the agent now uses a user with its current name.
+ * Each revoke adds the user's public key to the account token's revocations,
+ * deletes the user's creds secret and row, and queues a reconcile so the servers
+ * receive the new account token.
+ * @param {object} fog - the agent; uses fog.uuid, fog.name and, when set, fog.natsMicroserviceUuid
+ * @param {Array<number>} keepAccountIds - accounts the agent still bridges
+ * @param {object} transaction
+ * @returns {Promise<number>} the number of users revoked
+ */
+async function revokeStaleLeafUsersForFog (fog, keepAccountIds, transaction) {
+  if (!fog || !fog.name) {
+    return 0
+  }
+  const keep = new Set((keepAccountIds || []).filter((id) => id != null))
+  const currentName = `${LEAF_USER_PREFIX}${slugifyName(fog.name)}`
+  let natsMicroserviceUuid = fog.natsMicroserviceUuid || null
+  if (!natsMicroserviceUuid && fog.uuid) {
+    const natsMicroservice = await MicroserviceManager.findOne({ iofogUuid: fog.uuid, name: getSystemMicroserviceName('nats') }, transaction)
+    natsMicroserviceUuid = natsMicroservice ? natsMicroservice.uuid : null
+  }
+  const leafRule = await NatsUserRuleManager.findOne({ name: NatsSystemRules.DEFAULT_LEAF_USER_RULE_NAME }, transaction)
+  const leafRuleId = leafRule ? leafRule.id : null
+  const isLeafUser = (user) => !user.isBearer &&
+    (user.natsUserRuleId == null ? leafRuleId == null : user.natsUserRuleId === leafRuleId)
+
+  const candidates = new Map()
+  const byName = await NatsUserManager.findAll({ name: currentName }, transaction) || []
+  for (const user of byName) {
+    const linkedElsewhere = user.microserviceUuid != null && natsMicroserviceUuid != null && user.microserviceUuid !== natsMicroserviceUuid
+    if (isLeafUser(user) && !linkedElsewhere) {
+      candidates.set(user.id, user)
+    }
+  }
+  if (natsMicroserviceUuid) {
+    const linked = await NatsUserManager.findAll({ microserviceUuid: natsMicroserviceUuid }, transaction) || []
+    for (const user of linked) {
+      if (user.name && user.name.startsWith(LEAF_USER_PREFIX) && isLeafUser(user)) {
+        candidates.set(user.id, user)
+      }
+    }
+  }
+
+  let revoked = 0
+  const applicationIds = new Set()
+  for (const user of candidates.values()) {
+    if (user.name === currentName && keep.has(user.accountId)) {
+      continue
+    }
+    const account = await NatsAccountManager.findOne({ id: user.accountId }, transaction)
+    if (account && (account.isSystem || account.isLeafSystem)) {
+      continue
+    }
+    if (account && user.publicKey) {
+      await _addRevocationToAccount(account, user.publicKey, transaction)
+      if (account.applicationId != null) {
+        applicationIds.add(account.applicationId)
+      }
+    }
+    if (user.credsSecretName) {
+      try {
+        await SecretService.deleteSecretEndpoint(user.credsSecretName, transaction)
+      } catch (error) {
+        if (error.name !== 'NotFoundError') {
+          throw error
+        }
+      }
+    }
+    await NatsUserManager.delete({ id: user.id }, transaction)
+    revoked++
+    logger.info(`Revoked NATS leaf user ${user.name} (accountId=${user.accountId}) for agent ${fog.uuid || fog.name}`)
+  }
+  for (const applicationId of applicationIds) {
+    await _enqueueNatsReconcileOutbox({ reason: 'account-created', applicationId }, transaction)
+  }
+  return revoked
+}
+
 async function reissueForAccountRule (accountRuleId, transaction) {
   const rule = await NatsAccountRuleManager.findOne({ id: accountRuleId }, transaction)
   const applications = await ApplicationManager.findAll({ natsRuleId: accountRuleId }, transaction)
@@ -1492,6 +1578,7 @@ module.exports = {
   createMqttBearerUser: TransactionDecorator.generateTransaction(createMqttBearerUser),
   createUserForAccount: TransactionDecorator.generateTransaction(createUserForAccount),
   ensureLeafUserForAccount: TransactionDecorator.generateTransaction(ensureLeafUserForAccount),
+  revokeStaleLeafUsersForFog: TransactionDecorator.generateTransaction(revokeStaleLeafUsersForFog),
   ensureDefaultRules: TransactionDecorator.generateTransaction(ensureDefaultRules),
   reissueAccountForApplication: TransactionDecorator.generateTransaction(reissueAccountForApplication),
   reissueUserForMicroservice: TransactionDecorator.generateTransaction(reissueUserForMicroservice),
