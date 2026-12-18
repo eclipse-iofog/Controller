@@ -214,6 +214,42 @@ async function patchConfigMap (configMapName, patchData, options = {}) {
   }
 }
 
+/**
+ * Replace the whole data map of a ConfigMap with one JSON patch operation, so keys
+ * missing from `data` are removed and new keys are added. A per-key `replace`
+ * operation fails for a key the ConfigMap does not have yet.
+ */
+async function replaceConfigMapData (configMapName, data, options = {}) {
+  const { ignoreNotFound = false } = options
+  logger.debug(`Replacing ConfigMap data: ${configMapName} in namespace: ${CONTROLLER_NAMESPACE}`)
+  try {
+    const api = await initializeK8sClient()
+    const k8s = await getK8sModule()
+    const value = {}
+    for (const [key, entry] of Object.entries(data || {})) {
+      value[key] = typeof entry === 'string' ? entry : JSON.stringify(entry)
+    }
+    const patch = [{ op: 'add', path: '/data', value }]
+    const patchOptions = (typeof k8s.setHeaderOptions === 'function' && k8s.PatchStrategy) != null
+      ? k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.JsonPatch)
+      : { headers: { 'Content-Type': 'application/json-patch+json' } }
+
+    const response = await api.patchNamespacedConfigMap(
+      { name: configMapName, namespace: CONTROLLER_NAMESPACE, body: patch },
+      patchOptions
+    )
+    logger.info(`Successfully replaced ConfigMap data: ${configMapName}`)
+    return _responseBody(response)
+  } catch (error) {
+    if (ignoreNotFound && isK8sNotFound(error)) {
+      logger.warn(`ConfigMap ${configMapName} not found (expected in some flows, e.g. before operator creates it)`)
+      return null
+    }
+    _normalizeK8sError(error, `Failed to replace ConfigMap data ${configMapName}`)
+    throw error
+  }
+}
+
 // Service methods
 async function getNamespacedServices () {
   logger.debug(`Listing services in namespace: ${CONTROLLER_NAMESPACE}`)
@@ -426,6 +462,7 @@ module.exports = {
   getService,
   getConfigMap,
   patchConfigMap,
+  replaceConfigMapData,
   getNamespacedServices,
   createService,
   deleteService,

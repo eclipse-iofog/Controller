@@ -7,6 +7,7 @@ const NatsOperatorManager = require('../../../src/data/managers/nats-operator-ma
 const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
 const NatsAccountRuleManager = require('../../../src/data/managers/nats-account-rule-manager')
 const NatsConnectionManager = require('../../../src/data/managers/nats-connection-manager')
+const NatsAccountDeleteClaimManager = require('../../../src/data/managers/nats-account-delete-claim-manager')
 const ConfigMapManager = require('../../../src/data/managers/config-map-manager')
 const FogManager = require('../../../src/data/managers/iofog-manager')
 const ApplicationManager = require('../../../src/data/managers/application-manager')
@@ -20,6 +21,10 @@ const transactionRunner = require('../../../src/helpers/transaction-runner')
 describe('NATS resolver bundle freshness', () => {
   def('sandbox', () => sinon.createSandbox())
   const transaction = {}
+
+  beforeEach(() => {
+    $sandbox.stub(NatsAccountDeleteClaimManager, 'findAll').resolves([])
+  })
 
   afterEach(() => {
     $sandbox.restore()

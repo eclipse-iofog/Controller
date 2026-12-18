@@ -97,12 +97,12 @@ system_account: <SYS account public key>
 resolver: {
   type: full
   dir: /home/runner/nats/jwt
-  allow_delete: false
+  allow_delete: true
   interval: 2m
 }
 ```
 
-Each file in that directory is `{accountPublicKey}.jwt`.
+Each account file in that directory is `{accountPublicKey}.jwt`. A bundle can also hold `{accountPublicKey}.delete-claim` files. See [Account deletion](#account-deletion).
 
 | NATS role | Bundle contents | How it is delivered |
 |---|---|---|
@@ -117,6 +117,19 @@ After an account JWT changes, Controller enqueues a NATS reconcile. The workers 
 - every agent that runs a microservice of the affected application.
 
 The NATS process rereads the resolver directory on its interval. User creds do not go into this bundle. They go only to the workload, as a secret mount.
+
+### Account deletion
+
+When Controller deletes an application account, it first signs a delete claim with the operator key. The claim is a generic JWT whose subject and issuer are the operator, with the account public key under `accounts`. NATS accepts it on `$SYS.REQ.CLAIMS.DELETE`. It does not expire, and its issue time is the delete time.
+
+- Controller stores the claim and adds it to every resolver bundle as `{accountPublicKey}.delete-claim`. A NATS server image that supports delete claims sends it to its own server. Older images ignore the file.
+- `allow_delete: true` lets the server accept it. The server disconnects the account's clients, refuses new connections, and keeps a tombstone file `{accountPublicKey}.jwt.deleted`. It then refuses any JWT for that account issued at or before the delete time.
+- Claims stay in the bundles for 30 days. Servers keep their tombstones after that.
+- When an account public key leaves a bundle and no account in the database has it, Controller signs a delete claim for it as well. This covers accounts deleted before delete claims existed.
+- Operator rotation re-signs the stored claims with the new operator key.
+- An account that only leaves one agent, because its last microservice there moved or was deleted, is not deleted. It gets no delete claim.
+
+Changing `allow_delete` cannot be reloaded, so each NATS server restarts once when it gets the new config.
 
 ---
 
@@ -148,11 +161,11 @@ Same path as create: ensure the account, sign it, attach creds for microservices
 
 ### Turn `natsAccess` off
 
-Every microservice user in the application is revoked and its creds mount is removed. The account row, its seed secret, and any remaining user creds secrets are deleted. Resolver reconcile drops that account JWT from the bundles (`account-deleted`).
+Every microservice user in the application is revoked and its creds mount is removed. The account row, its seed secret, and any remaining user creds secrets are deleted. Controller signs a delete claim for the account before the row is deleted. Resolver reconcile drops that account JWT from the bundles and ships the claim (`account-deleted`).
 
 ### Delete the application
 
-Microservices are deleted first. Each microservice user is revoked (its public key is added to the account JWT, then the user and creds secret are removed). After the microservices are gone, `deleteAccountForApplication` removes any users still on the account (including MQTT and extra users), deletes the account seed, and deletes the account. Resolver reconcile removes the account from the servers.
+Microservices are deleted first. Each microservice user is revoked (its public key is added to the account JWT, then the user and creds secret are removed). After the microservices are gone, `deleteAccountForApplication` removes any users still on the account (including MQTT and extra users), deletes the account seed, and deletes the account. As when `natsAccess` is turned off, a delete claim goes to the servers with the next bundles.
 
 System applications cannot be deleted through the user application API.
 

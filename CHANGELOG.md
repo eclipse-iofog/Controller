@@ -4,10 +4,14 @@
 
 ### Added
 
+- **NATS account deletion** — when an application is deleted or its NATS access is turned off, Controller signs an operator delete claim for the account before it deletes the account. The claim goes into every resolver bundle as `<account public key>.delete-claim` for 30 days, for the NATS server to apply on `$SYS.REQ.CLAIMS.DELETE`. The resolver templates set `allow_delete: true`, so the server locks the account out without a restart and keeps a tombstone that refuses older JWTs for it. Changing `allow_delete` cannot be reloaded, so each NATS server restarts once after the upgrade. An account key that leaves a bundle with no account row behind it also gets a claim, which covers accounts deleted before this release. Operator rotation re-signs stored claims. An account that only leaves one agent gets no claim.
+- **Database schema 3.9.7** — adds the `NatsAccountDeleteClaims` table on SQLite, MySQL and PostgreSQL. A fresh install now applies the 3.9.4 baseline and then every later version; it used to stop after the baseline.
+
 - **Signed images with SBOM and provenance** — the release workflow attaches a BuildKit SBOM and SLSA provenance attestation to the pushed image and signs the image index with keyless cosign. Verify with `cosign verify <image>@<digest> --certificate-identity-regexp '^https://github.com/<owner>/Controller/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`.
 
 ### Fixed
 
+- **Kubernetes NATS hub bundle** — Controller now replaces the whole data map of the `iofog-nats-jwt-bundle` ConfigMap. It used one JSON patch `replace` operation per key, which the API server rejects for a key the ConfigMap does not have yet, so new application accounts did not reach the hub, and keys of deleted accounts were never removed.
 - **Configuration docs** — `docs/controller-config.md` and the `config.yaml` comments now show the real defaults: `vault.basePath` is `iofog/$namespace/secrets` and `otel.serviceName` is `iofog-controller`. They said `pot/$namespace/secrets` and `pot-controller`. The external OIDC examples use the client ID `controller`, the value the Controller falls back to. Behaviour is unchanged.
 
 ## [v3.9.6]

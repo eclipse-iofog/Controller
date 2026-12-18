@@ -12,6 +12,7 @@ const MicroserviceManager = require('../../../src/data/managers/microservice-man
 const VolumeMappingManager = require('../../../src/data/managers/volume-mapping-manager')
 const VolumeMountService = require('../../../src/services/volume-mount-service')
 const ConfigMapService = require('../../../src/services/config-map-service')
+const NatsAccountDeleteClaimManager = require('../../../src/data/managers/nats-account-delete-claim-manager')
 const ConfigMapManager = require('../../../src/data/managers/config-map-manager')
 const NatsAuthService = require('../../../src/services/nats-auth-service')
 const SecretService = require('../../../src/services/secret-service')
@@ -24,6 +25,10 @@ const NatsReconcileTaskManager = require('../../../src/data/managers/nats-reconc
 
 describe('NATS Service', () => {
   def('sandbox', () => sinon.createSandbox())
+
+  beforeEach(() => {
+    $sandbox.stub(NatsAccountDeleteClaimManager, 'findAll').resolves([])
+  })
 
   afterEach(() => $sandbox.restore())
 
@@ -1588,7 +1593,7 @@ describe('NATS Service', () => {
         callOrder.push('k8s-get')
         return null
       })
-      $sandbox.stub(k8sClient, 'patchConfigMap').callsFake(async () => {
+      $sandbox.stub(k8sClient, 'replaceConfigMapData').callsFake(async () => {
         callOrder.push('k8s-patch')
       })
 
