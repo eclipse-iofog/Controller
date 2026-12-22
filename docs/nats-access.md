@@ -66,12 +66,14 @@ Enabling `natsAccess` on a microservice does all of the following in one transac
 | `containerDestination` | `/etc/nats/creds` |
 | `accessMode` | `ro` |
 
-5. Sets two environment variables on the microservice:
+5. Mounts the certificate authority (CA) of the NATS servers. The ConfigMap `nats-client-ca` holds one key, `ca.crt`, and never the CA key. It is mounted read-only at `/etc/nats/ca`.
+6. Sets three environment variables on the microservice:
 
 | Variable | Value |
 |---|---|
 | `NATS_CREDS_PATH` | `/etc/nats/creds/{account}/{user}.creds` |
 | `NATS_SERVER_URL` | Where this container should connect |
+| `NATS_CA_PATH` | `/etc/nats/ca/ca.crt` |
 
 `NATS_SERVER_URL` depends on where NATS is running:
 
@@ -79,9 +81,21 @@ Enabling `natsAccess` on a microservice does all of the following in one transac
 |---|---|---|
 | Yes | host network | `nats://localhost:{serverPort}` |
 | Yes | bridge network | `nats://nats.default.svc.bridge.local:{serverPort}` |
-| No | either | `nats://{hubHost}:{hubServerPort}` |
+| No | either | `tls://{hubHost}:{hubServerPort}` |
 
 The default port is `4222`. If the agent has no local NATS and no hub exists, enabling NATS fails with a validation error.
+
+### Connect with TLS
+
+The hub and system agents require TLS on the client port. Give your NATS client the CA file at `NATS_CA_PATH` together with the credentials file. It is there on every agent, also where the server doesn't use TLS.
+
+| Server | Client port |
+|---|---|
+| The hub, and the server on a system agent | TLS only |
+| Any other agent | Plain text only |
+
+- A `tls://` URL accepts only a TLS connection. A `nats://` URL switches to TLS when the server requires it.
+- When the URL or the CA of a microservice changes, Controller rebuilds its container, because a container reads these variables only when it starts.
 
 The agent then pulls the microservice spec (`microserviceList` or `microserviceConfig`) and the linked volume mount. The workload connects with the file at `NATS_CREDS_PATH`. It does not receive the account seed or the operator seed.
 

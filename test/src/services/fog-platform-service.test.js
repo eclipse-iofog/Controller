@@ -12,6 +12,7 @@ const NatsInstanceManager = require('../../../src/data/managers/nats-instance-ma
 const NatsConnectionManager = require('../../../src/data/managers/nats-connection-manager')
 const IofogService = require('../../../src/services/iofog-service')
 const NatsService = require('../../../src/services/nats-service')
+const NatsCaService = require('../../../src/services/nats-ca-service')
 const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
 const RouterService = require('../../../src/services/router-service')
 const ServiceBridgeConfig = require('../../../src/services/service-bridge-config')
@@ -109,6 +110,8 @@ describe('Fog platform service', () => {
       $sandbox.stub(IofogService, '_updateMicroserviceExtraHosts').resolves()
       $sandbox.stub(NatsService, 'ensureNatsForFogPhased').resolves({})
       $sandbox.stub(NatsService, 'cleanupNatsForFogPhased').resolves()
+      $sandbox.stub(NatsCaService, 'ensureCaConfigMap').resolves()
+      $sandbox.stub(MicroserviceService, 'refreshNatsConnectionSettingsForFog').resolves()
       $sandbox.stub(ReconcileOutboxManager, 'enqueueNats').resolves()
       $sandbox.stub(ReconcileOutboxManager, 'enqueueFogPlatform').resolves()
       $sandbox.stub(RouterService, 'validateAndReturnUpstreamRouters').resolves([])
@@ -201,6 +204,7 @@ describe('Fog platform service', () => {
       expect(labels).to.deep.equal([
         'fogPlatform.prepare',
         'fogPlatform.certPrep',
+        'fogPlatform.natsConnectionSettings',
         'fogPlatform.platform',
         'fogPlatform.finalize'
       ])

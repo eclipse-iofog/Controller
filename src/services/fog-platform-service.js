@@ -13,11 +13,14 @@ const NatsConnectionManager = require('../data/managers/nats-connection-manager'
 const ChangeTrackingService = require('./change-tracking-service')
 const IofogService = require('./iofog-service')
 const NatsService = require('./nats-service')
+const NatsCaService = require('./nats-ca-service')
+const MicroservicesService = require('./microservices-service')
 const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manager')
 const RouterService = require('./router-service')
 const ServiceBridgeConfig = require('./service-bridge-config')
 const transactionRunner = require('../helpers/transaction-runner')
 const { PRIORITY_BACKGROUND } = transactionRunner
+const { hubPodOrdinal, isKubernetesControlPlane } = require('../helpers/nats-hub-endpoint')
 const logger = require('../logger')
 
 function buildFogDataFromSpecAndFog (fog, spec) {
@@ -222,13 +225,22 @@ async function markReconcileFailed (fogUuid, error, transaction) {
   }, transaction)
 }
 
-function buildReadyConditions (spec, router, nats) {
+/** An agent created before the name was reserved: it shares its NATS server name with a hub pod. */
+function hasHubPodName (fog, nats) {
+  return isKubernetesControlPlane() && !!nats && !nats.isLeaf && hubPodOrdinal(fog.name) !== null
+}
+
+function buildReadyConditions (spec, router, nats, hubPodName = false) {
   const routerReady = spec.routerMode === 'none' || !!router
   const natsReady = spec.natsMode === 'none' || !!nats
-  return [
+  const conditions = [
     { type: 'RouterReady', status: routerReady ? 'True' : 'False', reason: 'ReconcileComplete' },
     { type: 'NatsReady', status: natsReady ? 'True' : 'False', reason: 'ReconcileComplete' }
   ]
+  if (hubPodName) {
+    conditions.push({ type: 'NatsServerNameUnique', status: 'False', reason: 'ReservedHubPodName' })
+  }
+  return conditions
 }
 
 async function reconcileFogPrepare (fogUuid, transaction) {
@@ -296,6 +308,7 @@ async function reconcileFogCertPrep (fogUuid, prep) {
           prep.natsModeCrossedNone,
           transaction
         )
+        await NatsCaService.ensureCaConfigMap(transaction)
       }
       return !!(routerWritten || natsWritten)
     },
@@ -324,6 +337,10 @@ async function reconcileFogNats (fogUuid, prep) {
   } else {
     await NatsService.ensureNatsForFogPhased(prep.fog, prep.natsConfig)
   }
+  await transactionRunner.runInTransaction(
+    (transaction) => MicroservicesService.refreshNatsConnectionSettingsForFog(fogUuid, transaction),
+    { priority: PRIORITY_BACKGROUND, label: 'fogPlatform.natsConnectionSettings' }
+  )
 }
 
 async function reconcileFogPlatform (fogUuid, prep, transaction) {
@@ -423,13 +440,20 @@ async function reconcileFogFinalize (fogUuid, prep, platformResult, transaction)
     }
   }
 
+  const hubPodName = hasHubPodName(prep.fog, natsAfter)
+  if (hubPodName) {
+    logger.warn(`Agent ${prep.fog.name} runs a NATS server under a name that the NATS hub pods use. Recreate the agent under another name.`)
+  }
+
   await FogPlatformStatusManager.setPhase(fogUuid, 'Ready', {
     observedGeneration: generation,
     lastError: null,
-    conditions: buildReadyConditions(spec, routerAfter, natsAfter)
+    conditions: buildReadyConditions(spec, routerAfter, natsAfter, hubPodName)
   }, transaction)
 
-  await FogManager.update({ uuid: fogUuid }, { warningMessage: 'HEALTHY' }, transaction)
+  await FogManager.update({ uuid: fogUuid }, {
+    warningMessage: hubPodName ? 'NATS server name is reserved for the NATS hub pods' : 'HEALTHY'
+  }, transaction)
 
   return {
     networkRouterId: (platformResult.networkRouter && platformResult.networkRouter.id) || (routerAfter && routerAfter.id) || null

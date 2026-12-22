@@ -88,6 +88,7 @@ module.exports = {
   INVALID_ROUTER_MODE: 'Invalid router mode \'{}\'',
   INVALID_NATS_MODE: 'Invalid NATS mode \'{}\'',
   INVALID_SYSTEM_CHANGE: 'System fog can\'t be changed',
+  RESERVED_NATS_HUB_POD_NAME: 'Agent name \'{}\' is reserved on a Kubernetes control plane: the NATS hub pods use the names nats-<number>',
   INVALID_SYSTEM_FOG_KUBERNETES: 'System fog can\'t be created when ControlPlane is Kubernetes',
   INVALID_UPSTREAM_ROUTER: 'Upstream router must be interior \'{}\'',
   INVALID_UPSTREAM_NATS: 'Upstream nats must be server \'{}\'',

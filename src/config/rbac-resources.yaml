@@ -320,6 +320,9 @@ resources:
         methods:
           GET: [get]
           PUT: [update]
+      - path: /api/v3/nats/hub/peers/remove
+        methods:
+          POST: [update]
 
   natsAccounts:
     basePath: /api/v3/nats

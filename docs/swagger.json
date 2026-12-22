@@ -12955,6 +12955,58 @@
         }
       }
     },
+    "/nats/hub/peers/remove": {
+      "post": {
+        "tags": [
+          "NATS"
+        ],
+        "summary": "Removes scaled-down NATS hub pods from the JetStream cluster",
+        "description": "Kubernetes control plane only. All names are checked before the first removal. Repeating a call is safe.",
+        "operationId": "removeNatsHubPeers",
+        "security": [
+          {
+            "authToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NatsHubPeersRemoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "None of the named servers is a JetStream peer any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NatsHubPeersRemoveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (invalid, empty or duplicate names)"
+          },
+          "401": {
+            "description": "Not Authorized"
+          },
+          "403": {
+            "description": "Forbidden (missing permission, or the control plane is not Kubernetes)"
+          },
+          "409": {
+            "description": "Conflict (a server is within the replica count of the StatefulSet, still online, or an agent uses its name). Nothing was removed."
+          },
+          "503": {
+            "description": "The hub can't be reached, has no JetStream leader, or is changing another member. Some peers may already be removed. Retry later. Without a majority of the peers online, there is no leader and a retry doesn't help."
+          }
+        }
+      }
+    },
     "/nats/users": {
       "get": {
         "tags": [
@@ -17479,6 +17531,47 @@
           }
         },
         "additionalProperties": false
+      },
+      "NatsHubPeersRemoveRequest": {
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "properties": {
+          "servers": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 63,
+              "pattern": "^nats-(0|[1-9][0-9]*)$"
+            },
+            "example": [
+              "nats-3",
+              "nats-4"
+            ]
+          }
+        }
+      },
+      "NatsHubPeersRemoveResponse": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "description": "Servers this call removed",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notMembers": {
+            "type": "array",
+            "description": "Servers that were not members",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "NatsHubRequest": {
         "type": "object",

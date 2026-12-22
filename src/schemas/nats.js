@@ -17,6 +17,21 @@ const natsHubCreate = {
   additionalProperties: true
 }
 
+const natsHubPeersRemove = {
+  id: '/natsHubPeersRemove',
+  type: 'object',
+  properties: {
+    servers: {
+      type: 'array',
+      minItems: 1,
+      uniqueItems: true,
+      items: { type: 'string', pattern: '^nats-(0|[1-9][0-9]*)$', maxLength: 63 }
+    }
+  },
+  required: ['servers'],
+  additionalProperties: false
+}
+
 const natsAccountEnsure = {
   id: '/natsAccountEnsure',
   type: 'object',
@@ -164,5 +179,5 @@ const natsUserRulePayload = {
 }
 
 module.exports = {
-  mainSchemas: [natsHubCreate, natsAccountEnsure, natsUserCreate, natsAccountRulePayload, natsUserRulePayload]
+  mainSchemas: [natsHubCreate, natsHubPeersRemove, natsAccountEnsure, natsUserCreate, natsAccountRulePayload, natsUserRulePayload]
 }

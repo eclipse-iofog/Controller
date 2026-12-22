@@ -18,6 +18,11 @@ describe('reconcile-outbox-keys', () => {
     expect(key).to.equal('fp:fog-1:spec-changed:3')
   })
 
+  it('builds one NATS peer removal key per server', () => {
+    const key = buildIdempotencyKey('nats_peer_removal', { serverName: 'edge-1', fogUuid: 'fog-1', attempts: 3 })
+    expect(key).to.equal('npr:edge-1')
+  })
+
   it('builds service platform keys with snapshot hash', () => {
     const snapshot = { name: 'svc-a', resource: '10m' }
     const key = buildServicePlatformIdempotencyKey({

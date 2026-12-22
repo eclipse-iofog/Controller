@@ -6,7 +6,7 @@ const {
   routerLocalCertificateHosts,
   buildNatsServerCertificateHostList,
   buildNatsMqttCertificateHostList,
-  certificateHostsInclude
+  certificateHostsCover
 } = require('../../../src/helpers/cert-dns-sans')
 
 describe('cert-dns-sans', () => {
@@ -81,15 +81,13 @@ describe('cert-dns-sans', () => {
     })
   })
 
-  describe('certificateHostsInclude()', () => {
-    it('compares stored hosts as a set and ignores order, spaces, and empty entries', () => {
-      expect(certificateHostsInclude(' b.example, a.example , ,', 'a.example')).to.equal(true)
-      expect(certificateHostsInclude('a.example,b.example', 'b.example')).to.equal(true)
-      expect(certificateHostsInclude('b.example', 'a.example')).to.equal(false)
-      expect(certificateHostsInclude(null, 'a.example')).to.equal(false)
-      expect(certificateHostsInclude('a.example', '  a.example  ')).to.equal(true)
-      expect(certificateHostsInclude('a.example', '')).to.equal(true)
-      expect(certificateHostsInclude('a.example', null)).to.equal(true)
+  describe('certificateHostsCover()', () => {
+    it('needs every required host and ignores order, spaces, empty entries and extra hosts', () => {
+      expect(certificateHostsCover(' b.example, a.example , ,', 'a.example,b.example')).to.equal(true)
+      expect(certificateHostsCover('a.example,old.example', 'a.example')).to.equal(true)
+      expect(certificateHostsCover('a.example', 'a.example,localhost')).to.equal(false)
+      expect(certificateHostsCover(null, 'a.example')).to.equal(false)
+      expect(certificateHostsCover('a.example', '')).to.equal(true)
     })
   })
 
@@ -110,14 +108,14 @@ describe('cert-dns-sans', () => {
     it('adds NATS bridge DNS SAN for MQTT cert', () => {
       const hosts = buildNatsMqttCertificateHostList(fog)
 
-      expect(hosts).to.include.members([fog.host, Constants.NATS_BRIDGE_DNS_SAN])
+      expect(hosts).to.include.members([fog.host, Constants.NATS_BRIDGE_DNS_SAN, 'localhost', '127.0.0.1'])
       expect(hosts).to.not.include(fog.ipAddress)
     })
 
-    it('falls back to localhost when fog has no network fields', () => {
+    it('covers local clients when fog has no network fields', () => {
       const hosts = buildNatsMqttCertificateHostList({})
 
-      expect(hosts).to.deep.equal(['localhost', Constants.NATS_BRIDGE_DNS_SAN])
+      expect(hosts).to.deep.equal([Constants.NATS_BRIDGE_DNS_SAN, 'localhost', '127.0.0.1'])
     })
 
     it('does not copy a previous fog IP onto the server host list', () => {

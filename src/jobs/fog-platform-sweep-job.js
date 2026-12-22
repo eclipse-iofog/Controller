@@ -11,6 +11,7 @@ const NatsInstanceManager = require('../data/managers/nats-instance-manager')
 const TransactionDecorator = require('../decorators/transaction-decorator')
 const { runInTransaction, PRIORITY_BACKGROUND } = require('../helpers/transaction-runner')
 const IofogService = require('../services/iofog-service')
+const MicroservicesService = require('../services/microservices-service')
 const ServicesService = require('../services/services-service')
 const K8sClient = require('../utils/k8s-client')
 const Config = require('../config')
@@ -326,6 +327,17 @@ async function hasMissingServiceBridges (fogUuid, parsedSpec, transaction) {
   return false
 }
 
+/** True until the agent's NATS certificate and its microservices have what TLS on the client port needs. */
+async function hasNatsTlsDrift (fogUuid, parsedSpec, transaction) {
+  if (parsedSpec.spec.natsMode !== 'none') {
+    const fog = await FogManager.findOne({ uuid: fogUuid }, transaction)
+    if (fog && !(await IofogService.natsClientCertificateIsCurrent({ name: fog.name, uuid: fogUuid, host: parsedSpec.spec.host ?? fog.host }, transaction))) {
+      return true
+    }
+  }
+  return MicroservicesService.hasMissingNatsCaForFog(fogUuid, transaction)
+}
+
 async function shouldEnqueueFailedServiceSweep (service, transaction) {
   if (await hasActiveServiceTask(service.name, transaction)) {
     const task = await ServicePlatformReconcileTaskManager.getEntity().findOne({
@@ -398,6 +410,10 @@ async function shouldEnqueueFogSweepInternal (fogUuid, transaction) {
   }
 
   if (await hasMissingServiceBridges(fogUuid, parsedSpec, transaction)) {
+    return !(await hasActiveFogTask(fogUuid, transaction))
+  }
+
+  if (await hasNatsTlsDrift(fogUuid, parsedSpec, transaction)) {
     return !(await hasActiveFogTask(fogUuid, transaction))
   }
 

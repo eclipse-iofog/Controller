@@ -9,6 +9,7 @@ const NatsAccountManager = require('../../../src/data/managers/nats-account-mana
 const NatsUserManager = require('../../../src/data/managers/nats-user-manager')
 const SecretService = require('../../../src/services/secret-service')
 const NatsAuthService = require('../../../src/services/nats-auth-service')
+const NatsCaService = require('../../../src/services/nats-ca-service')
 const Constants = require('../../../src/helpers/constants')
 
 describe('NatsRelayConnectionManager', () => {
@@ -53,6 +54,10 @@ describe('NatsRelayConnectionManager', () => {
     })
   }
 
+  beforeEach(() => {
+    $sandbox.stub(NatsCaService, 'getClientCa').resolves('CA-PEM')
+  })
+
   afterEach(() => {
     $sandbox.restore()
   })
@@ -74,7 +79,8 @@ describe('NatsRelayConnectionManager', () => {
 
     expect(connectFn).to.have.been.calledOnce
     const options = connectFn.firstCall.args[0]
-    expect(options.servers).to.equal(`nats://${Constants.NATS_BRIDGE_DNS_SAN}:4222`)
+    expect(options.tls).to.deep.equal({ ca: 'CA-PEM' })
+    expect(options.servers).to.equal(`tls://${Constants.NATS_BRIDGE_DNS_SAN}:4222`)
     expect(NatsAuthService.ensureControllerNatsAccount).to.have.been.calledOnce
   })
 
@@ -113,16 +119,16 @@ describe('NatsRelayConnectionManager', () => {
     })
 
     const hosts = manager._buildHubHostList(hubRecord)
-    expect(hosts[0]).to.equal('nats-server.prod.svc.cluster.local')
+    expect(hosts[0]).to.equal('nats.prod.svc.cluster.local')
     expect(hosts).to.deep.equal([
-      'nats-server.prod.svc.cluster.local',
+      'nats.prod.svc.cluster.local',
       'hub.example.com'
     ])
   })
 
   it('resolves remote hub hosts without cluster.local fallback', () => {
     const manager = createManager()
-    const hosts = manager._remoteHubHosts(hubRecord)
+    const hosts = manager._buildHubHostList(hubRecord)
 
     expect(hosts).to.deep.equal([
       Constants.NATS_BRIDGE_DNS_SAN,
@@ -149,7 +155,7 @@ describe('NatsRelayConnectionManager', () => {
 
     await manager.getConnection()
 
-    expect(connectFn.firstCall.args[0].servers).to.equal(`nats://${Constants.NATS_BRIDGE_DNS_SAN}:${customPort}`)
+    expect(connectFn.firstCall.args[0].servers).to.equal(`tls://${Constants.NATS_BRIDGE_DNS_SAN}:${customPort}`)
   })
 
   it('throws aggregate error listing all connect attempts', async () => {

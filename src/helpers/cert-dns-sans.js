@@ -19,10 +19,10 @@ function parseStoredCertificateHosts (hosts) {
     .filter((entry) => entry !== '')
 }
 
-function certificateHostsInclude (hosts, operatorHost) {
-  const needle = operatorHost == null ? '' : String(operatorHost).trim()
-  if (!needle) return true
-  return new Set(parseStoredCertificateHosts(hosts)).has(needle)
+/** Whether a certificate's stored host list has every host it needs. Extra hosts are fine. */
+function certificateHostsCover (storedHosts, requiredHosts) {
+  const stored = new Set(parseStoredCertificateHosts(storedHosts))
+  return parseStoredCertificateHosts(requiredHosts).every((host) => stored.has(host))
 }
 
 function buildRouterLocalCertificateHostList (fogData, { isDefaultRouter = false } = {}) {
@@ -61,13 +61,19 @@ function buildNatsServerCertificateHostList (fog) {
   return Array.from(hosts)
 }
 
+/** Hosts of the certificate for the MQTT port and the client port. Local clients use the last three. */
 function buildNatsMqttCertificateHostList (fog) {
-  return [...new Set([...buildNatsServerCertificateHostList(fog), Constants.NATS_BRIDGE_DNS_SAN])]
+  const hosts = new Set()
+  addOperatorHost(hosts, fog.host)
+  hosts.add(Constants.NATS_BRIDGE_DNS_SAN)
+  hosts.add('localhost')
+  hosts.add('127.0.0.1')
+  return Array.from(hosts)
 }
 
 module.exports = {
   getControllerNamespace,
-  certificateHostsInclude,
+  certificateHostsCover,
   parseStoredCertificateHosts,
   buildRouterLocalCertificateHostList,
   routerLocalCertificateHosts,

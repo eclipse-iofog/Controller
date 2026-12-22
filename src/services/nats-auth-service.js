@@ -1082,14 +1082,10 @@ async function ensureLeafUserForAccount (accountId, fogName, transaction, natsIn
   }
 }
 
-const LEAF_USER_PREFIX = 'leaf-'
-
 /**
  * Revokes the leaf users of one agent in every account it no longer bridges.
- * A leaf user is a non-bearer user with the default leaf user rule. It belongs to
- * the agent when its name is `leaf-<agent name>`, or when it is linked to the
- * agent's NATS microservice. A user linked by microservice under an older agent
- * name is always revoked, since the agent now uses a user with its current name.
+ * A leaf user is a non-bearer user with the default leaf user rule, named
+ * `leaf-<agent name>`.
  * Each revoke adds the user's public key to the account token's revocations,
  * deletes the user's creds secret and row, and queues a reconcile so the servers
  * receive the new account token.
@@ -1103,7 +1099,7 @@ async function revokeStaleLeafUsersForFog (fog, keepAccountIds, transaction) {
     return 0
   }
   const keep = new Set((keepAccountIds || []).filter((id) => id != null))
-  const currentName = `${LEAF_USER_PREFIX}${slugifyName(fog.name)}`
+  const leafUserName = `leaf-${slugifyName(fog.name)}`
   let natsMicroserviceUuid = fog.natsMicroserviceUuid || null
   if (!natsMicroserviceUuid && fog.uuid) {
     const natsMicroservice = await MicroserviceManager.findOne({ iofogUuid: fog.uuid, name: getSystemMicroserviceName('nats') }, transaction)
@@ -1114,27 +1110,15 @@ async function revokeStaleLeafUsersForFog (fog, keepAccountIds, transaction) {
   const isLeafUser = (user) => !user.isBearer &&
     (user.natsUserRuleId == null ? leafRuleId == null : user.natsUserRuleId === leafRuleId)
 
-  const candidates = new Map()
-  const byName = await NatsUserManager.findAll({ name: currentName }, transaction) || []
-  for (const user of byName) {
+  const candidates = (await NatsUserManager.findAll({ name: leafUserName }, transaction) || []).filter((user) => {
     const linkedElsewhere = user.microserviceUuid != null && natsMicroserviceUuid != null && user.microserviceUuid !== natsMicroserviceUuid
-    if (isLeafUser(user) && !linkedElsewhere) {
-      candidates.set(user.id, user)
-    }
-  }
-  if (natsMicroserviceUuid) {
-    const linked = await NatsUserManager.findAll({ microserviceUuid: natsMicroserviceUuid }, transaction) || []
-    for (const user of linked) {
-      if (user.name && user.name.startsWith(LEAF_USER_PREFIX) && isLeafUser(user)) {
-        candidates.set(user.id, user)
-      }
-    }
-  }
+    return isLeafUser(user) && !linkedElsewhere
+  })
 
   let revoked = 0
   const applicationIds = new Set()
-  for (const user of candidates.values()) {
-    if (user.name === currentName && keep.has(user.accountId)) {
+  for (const user of candidates) {
+    if (keep.has(user.accountId)) {
       continue
     }
     const account = await NatsAccountManager.findOne({ id: user.accountId }, transaction)

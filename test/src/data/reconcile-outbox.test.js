@@ -83,6 +83,16 @@ describe('reconcile-outbox', () => {
     expect(rows[0].processedAt).to.be.null
   })
 
+  it('leaves NATS peer removals to their own job', async () => {
+    await runInTransaction(async (transaction) => {
+      await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: 'edge-1', fogUuid: 'fog-a' }, transaction)
+    })
+
+    expect(await drainOnce()).to.eql({ processed: 0, failed: 0 })
+    const pending = await runInTransaction((transaction) => ReconcileOutboxManager.findPendingNatsPeerRemovals(transaction))
+    expect(pending.map((row) => ReconcileOutboxManager.parsePayload(row).serverName)).to.eql(['edge-1'])
+  })
+
   it('rolls back outbox row when transaction fails', async () => {
     try {
       await runInTransaction(async (transaction) => {
