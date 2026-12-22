@@ -114,7 +114,7 @@
     "jsonschema": "1.5.0",
     "moment": "2.31.0",
     "multer": "2.5.0",
-    "mysql2": "3.23.1",
+    "mysql2": "3.27.0",
     "@nats-io/transport-node": "^3.4.0",
     "nconf": "0.12.1",
     "node-fetch-npm": "^2.0.4",

@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/3fa146a12acd2a1db0d402e7f58a42fcf94167b4f9541f8010e906623be2327a",
+  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/1f303640f643e1ca01a84b359a6083d19dc92ded8fe2b4ccfedfc3d2e28a10a0",
   "extractedLicensingInfos": [
     {
       "extractedText": "Copyright (c) 2015, Yahoo! Inc.  All rights reserved.\n\nRedistribution and use of this software in source and binary forms,\nwith or without modification, are permitted provided that the following\nconditions are met:\n\n* Redistributions of source code must retain the above\n  copyright notice, this list of conditions and the\n  following disclaimer.\n\n* Redistributions in binary form must reproduce the above\n  copyright notice, this list of conditions and the\n  following disclaimer in the documentation and/or other\n  materials provided with the distribution.\n\n* Neither the name of Yahoo! Inc. nor the names of its\n  contributors may be used to endorse or promote products\n  derived from this software without specific prior\n  written permission of Yahoo! Inc.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS\nIS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED\nTO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A\nPARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\nAuthors: Nera Liu <neraliu@yahoo-inc.com>\n         Adonis Fung <adon@yahoo-inc.com>\n         Albert Yu <albertyu@yahoo-inc.com>\n",
@@ -6965,11 +6965,11 @@
       "versionInfo": "2.1.4"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-cookies-0.9.1",
+      "SPDXID": "SPDXRef-pkg-npm-cookies-0.9.2",
       "checksums": [
         {
           "algorithm": "SHA-512",
-          "checksumValue": "4c6da1a6a7b810bc79e10111fd2dc743d491567427181b4a533e5b2d05ad60043ea3a1a980cb3ab1852f6a22635716fe517c214610043f79bb2dbb0867bec79b"
+          "checksumValue": "f0121b702ead3d932fdbf3c3e0fac1dc2b4a92cecb9805a103b15164affafdbfd6276454cf4d0a0a06bb82ae744b8fd1859db693179f4451a0b2eb6cd2fddea0"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -6977,7 +6977,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/cookies@0.9.1",
+          "referenceLocator": "pkg:npm/cookies@0.9.2",
           "referenceType": "purl"
         }
       ],
@@ -6985,7 +6985,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "cookies",
-      "versionInfo": "0.9.1"
+      "versionInfo": "0.9.2"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-core-util-is-1.0.3",
@@ -7693,29 +7693,6 @@
       "licenseDeclared": "MIT",
       "name": "delegates",
       "versionInfo": "1.0.0"
-    },
-    {
-      "SPDXID": "SPDXRef-pkg-npm-denque-2.1.0",
-      "checksums": [
-        {
-          "algorithm": "SHA-512",
-          "checksumValue": "1d5404dc001bfe9c45f1f400a22aa9be0f62ddebeaba0de1a22c1a90ec99030266fbabd97a16e46176749782714be23743133deefe5a6913618fcbf9a0185e93"
-        }
-      ],
-      "copyrightText": "NOASSERTION",
-      "downloadLocation": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/denque@2.1.0",
-          "referenceType": "purl"
-        }
-      ],
-      "filesAnalyzed": false,
-      "licenseConcluded": "Apache-2.0",
-      "licenseDeclared": "Apache-2.0",
-      "name": "denque",
-      "versionInfo": "2.1.0"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-depd-1.1.2",
@@ -13897,11 +13874,11 @@
       "versionInfo": "4.1.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-koa-3.2.1",
+      "SPDXID": "SPDXRef-pkg-npm-koa-3.3.1",
       "checksums": [
         {
           "algorithm": "SHA-512",
-          "checksumValue": "7bb229589ae76a7354ae854adad68080cc68119bc72d775088d8de1314aefc31085a6f378da2860606fbb4b9aedab318a40d36eea141de22d1fe4dc05691519c"
+          "checksumValue": "4b33054ad0baf8b8ae9b181c753c69990824f56f16d828b8d1f3f98bb134c752dea7bafa7ba309e76c41779c3c8245c78695bc10541568b2786c3115111460a4"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -13909,7 +13886,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/koa@3.2.1",
+          "referenceLocator": "pkg:npm/koa@3.3.1",
           "referenceType": "purl"
         }
       ],
@@ -13917,7 +13894,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "koa",
-      "versionInfo": "3.2.1"
+      "versionInfo": "3.3.1"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-levn-0.4.1",
@@ -14558,11 +14535,11 @@
       "versionInfo": "0.1.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-lru.min-1.1.4",
+      "SPDXID": "SPDXRef-pkg-npm-lru.min-1.1.5",
       "checksums": [
         {
           "algorithm": "SHA-512",
-          "checksumValue": "0ea0ba9f7410efbcdd16908c0120356b72656fae07bf63760dc8851a43bfe0bf7eabf229200b9194a3af09769bb515ba7107fcbac6e633a044fd338fcac09d20"
+          "checksumValue": "e49f72b0c614a58220f51176bc9a72f528a71264af88549ed06c8fa424382f941290b02078b5e54c03aed99c16514e66fb448197a81453547565007768aca97c"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -14570,7 +14547,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/lru.min@1.1.4",
+          "referenceLocator": "pkg:npm/lru.min@1.1.5",
           "referenceType": "purl"
         }
       ],
@@ -14578,7 +14555,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "lru.min",
-      "versionInfo": "1.1.4"
+      "versionInfo": "1.1.5"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-make-dir-3.1.0",
@@ -15334,11 +15311,11 @@
       "versionInfo": "2.5.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-mysql2-3.23.1",
+      "SPDXID": "SPDXRef-pkg-npm-mysql2-3.27.0",
       "checksums": [
         {
           "algorithm": "SHA-512",
-          "checksumValue": "b53b919c2eea09eb7620e7d234c619e52c17b819dfbc13c0708036f0fd20b6bb97c99954d4b33103aba16b7da4632a68160c9892532a84b5b0b7895a6305d1fd"
+          "checksumValue": "2a942d4c7c4be73c670209317931b1a83ec8268ccb21795e58b5f0f35e22734ee363ffb537aaf60858ddbf37701a637c8662916e41735923e2804869b9b9622f"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -15346,7 +15323,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/mysql2@3.23.1",
+          "referenceLocator": "pkg:npm/mysql2@3.27.0",
           "referenceType": "purl"
         }
       ],
@@ -15354,30 +15331,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "mysql2",
-      "versionInfo": "3.23.1"
-    },
-    {
-      "SPDXID": "SPDXRef-pkg-npm-named-placeholders-1.1.6",
-      "checksums": [
-        {
-          "algorithm": "SHA-512",
-          "checksumValue": "4f3d3db042f6104bafe5f168c26e35f5cd7e6bf8d232206323d807c552eb55d6d492435451f8ec558b3da5566ee680a89ff926461f537cb10e6c5b64571998d3"
-        }
-      ],
-      "copyrightText": "NOASSERTION",
-      "downloadLocation": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/named-placeholders@1.1.6",
-          "referenceType": "purl"
-        }
-      ],
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "name": "named-placeholders",
-      "versionInfo": "1.1.6"
+      "versionInfo": "3.27.0"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-napi-build-utils-2.0.0",
@@ -16252,6 +16206,29 @@
       "licenseDeclared": "MIT",
       "name": "on-finished",
       "versionInfo": "2.4.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-npm-on-finished-2.4.2",
+      "checksums": [
+        {
+          "algorithm": "SHA-512",
+          "checksumValue": "013594bf7f3b8be9cb0f8f44883a0e7ede6c71fdf656c773de4b6b4091bd6e2ee344599a5d3b2cbf2be3d4499e295560bdeb1ba94b6f410bda4b64e94ee90065"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:npm/on-finished@2.4.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "name": "on-finished",
+      "versionInfo": "2.4.2"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-on-headers-1.1.0",
@@ -19674,11 +19651,11 @@
       "versionInfo": "1.1.2"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-sql-escaper-1.5.1",
+      "SPDXID": "SPDXRef-pkg-npm-sql-escaper-1.10.5",
       "checksums": [
         {
           "algorithm": "SHA-512",
-          "checksumValue": "e2da17e44d5f41b06ba5f5e275a1e7174ebaf679007444de20f4ecd92523c710fb45122cf48086e20b6999f73af0908429e86c7702c5a81bbd56542a6753f582"
+          "checksumValue": "0e8b4d80ddccdb7ff7bea667af2630a61291c7983328b81cffd8d543bdd9683dc99204efa8b261d9d73ea571fffc46cb6ef39153d89b79d5856ca50ddfcf4416"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -19686,7 +19663,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/sql-escaper@1.5.1",
+          "referenceLocator": "pkg:npm/sql-escaper@1.10.5",
           "referenceType": "purl"
         }
       ],
@@ -19694,7 +19671,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "sql-escaper",
-      "versionInfo": "1.5.1"
+      "versionInfo": "1.10.5"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-sqlite3-6.0.1",
@@ -24085,7 +24062,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-cookies-0.9.1",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-cookies-0.9.2",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -24166,11 +24143,6 @@
     },
     {
       "relatedSpdxElement": "SPDXRef-pkg-npm-delegates-1.0.0",
-      "relationshipType": "DEPENDS_ON",
-      "spdxElementId": "SPDXRef-pkg-npm-controller"
-    },
-    {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-denque-2.1.0",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -24735,7 +24707,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-koa-3.2.1",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-koa-3.3.1",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -24800,7 +24772,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-lru.min-1.1.4",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-lru.min-1.1.5",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -24905,12 +24877,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-mysql2-3.23.1",
-      "relationshipType": "DEPENDS_ON",
-      "spdxElementId": "SPDXRef-pkg-npm-controller"
-    },
-    {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-named-placeholders-1.1.6",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-mysql2-3.27.0",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -25026,6 +24993,11 @@
     },
     {
       "relatedSpdxElement": "SPDXRef-pkg-npm-on-finished-2.4.1",
+      "relationshipType": "DEPENDS_ON",
+      "spdxElementId": "SPDXRef-pkg-npm-controller"
+    },
+    {
+      "relatedSpdxElement": "SPDXRef-pkg-npm-on-finished-2.4.2",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -25430,7 +25402,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-sql-escaper-1.5.1",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-sql-escaper-1.10.5",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
