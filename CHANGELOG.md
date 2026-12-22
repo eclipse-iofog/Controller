@@ -19,6 +19,8 @@
 - **NATS route changes** — Controller no longer restarts the `nats` StatefulSet or rebuilds NATS containers when cluster routes change. The NATS image must reload `server.conf` itself, so upgrade it with this release.
 - **Agent names on Kubernetes** — Controller refuses to create an agent named `nats-<number>`, or to change one to a NATS server, because the hub pods use these names. An existing server with such a name keeps running, with a warning in its status.
 - **Certificate reissue** — Controller issues a router or NATS certificate again when it lacks any host it needs. It used to check only the agent's host.
+- **`mysql2` 3.23.1 → 3.27.0** — address GHSA-f763-mv98-7rv9. It affects only a MySQL server that runs with the `NO_BACKSLASH_ESCAPES` SQL mode.
+- **Lockfile refresh** — `koa` 3.2.1 → 3.3.1 (GHSA-hmmp-q352-cg4j, transitive via `oidc-provider`).
 
 ### Fixed
 

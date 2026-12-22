@@ -14,7 +14,7 @@ The image installs production dependencies from `package-lock.json` with `npm ci
 | optional | A development dependency: lint, test and build tooling. It is not installed in the image. |
 | excluded | Not used here |
 
-Required 535, optional 451, excluded 0.
+Required 534, optional 451, excluded 0.
 
 ## Inventory
 
@@ -220,7 +220,7 @@ Required 535, optional 451, excluded 0.
 | cookie-signature | 1.0.6 | MIT | npm |
 | cookie-signature | 1.0.7 | MIT | npm |
 | cookie | 0.7.2 | MIT | npm |
-| cookies | 0.9.1 | MIT | npm |
+| cookies | 0.9.2 | MIT | npm |
 | core-util-is | 1.0.3 | MIT | npm |
 | cors | 2.8.5 | MIT | npm |
 | cross-spawn | 6.0.10 | MIT | npm |
@@ -237,7 +237,6 @@ Required 535, optional 451, excluded 0.
 | define-lazy-prop | 3.0.0 | MIT | npm |
 | delayed-stream | 1.0.0 | MIT | npm |
 | delegates | 1.0.0 | MIT | npm |
-| denque | 2.1.0 | Apache-2.0 | npm |
 | depd | 1.1.2 | MIT | npm |
 | depd | 2.0.0 | MIT | npm |
 | destroy | 1.2.0 | MIT | npm |
@@ -351,7 +350,7 @@ Required 535, optional 451, excluded 0.
 | jws | 4.0.1 | MIT | npm |
 | keygrip | 1.1.0 | MIT | npm |
 | koa-compose | 4.1.0 | MIT | npm |
-| koa | 3.2.1 | MIT | npm |
+| koa | 3.3.1 | MIT | npm |
 | lodash.camelcase | 4.3.0 | MIT | npm |
 | lodash.includes | 4.3.0 | MIT | npm |
 | lodash.isboolean | 3.0.3 | MIT | npm |
@@ -363,7 +362,7 @@ Required 535, optional 451, excluded 0.
 | lodash.once | 4.1.1 | MIT | npm |
 | lodash | 4.18.1 | MIT | npm |
 | long | 5.3.2 | Apache-2.0 | npm |
-| lru.min | 1.1.4 | MIT | npm |
+| lru.min | 1.1.5 | MIT | npm |
 | math-intrinsics | 1.1.0 | MIT | npm |
 | media-typer | 0.3.0 | MIT | npm |
 | media-typer | 1.1.0 | MIT | npm |
@@ -384,8 +383,7 @@ Required 535, optional 451, excluded 0.
 | ms | 2.0.0 | MIT | npm |
 | ms | 2.1.3 | MIT | npm |
 | multer | 2.5.0 | MIT | npm |
-| mysql2 | 3.23.1 | MIT | npm |
-| named-placeholders | 1.1.6 | MIT | npm |
+| mysql2 | 3.27.0 | MIT | npm |
 | napi-build-utils | 2.0.0 | MIT | npm |
 | nconf | 0.12.1 | MIT | npm |
 | negotiator | 0.6.3 | MIT | npm |
@@ -409,6 +407,7 @@ Required 535, optional 451, excluded 0.
 | on-error | 2.1.0 | MIT | npm |
 | on-exit-leak-free | 2.1.2 | MIT | npm |
 | on-finished | 2.4.1 | MIT | npm |
+| on-finished | 2.4.2 | MIT | npm |
 | on-headers | 1.1.0 | MIT | npm |
 | once | 1.3.3 | ISC | npm |
 | once | 1.4.0 | ISC | npm |
@@ -489,7 +488,7 @@ Required 535, optional 451, excluded 0.
 | socks | 2.8.9 | MIT | npm |
 | sonic-boom | 4.2.1 | MIT | npm |
 | split2 | 4.2.0 | ISC | npm |
-| sql-escaper | 1.5.1 | MIT | npm |
+| sql-escaper | 1.10.5 | MIT | npm |
 | sqlite3 | 6.0.1 | BSD-3-Clause | npm |
 | statuses | 1.5.0 | MIT | npm |
 | statuses | 2.0.2 | MIT | npm |
