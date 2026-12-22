@@ -228,6 +228,24 @@ describe('ioFog Service', () => {
       })
     })
 
+    context('when the name belongs to a NATS hub pod', () => {
+      const named = { ...fogData, name: 'nats-0' }
+
+      afterEach(() => { delete process.env.CONTROL_PLANE })
+
+      it('is refused on a Kubernetes control plane', async () => {
+        process.env.CONTROL_PLANE = 'kubernetes'
+        await expect(ioFogService.createFogEndPoint(named, isCLI, transaction)).to.be.rejectedWith(Errors.ValidationError, /nats-0/)
+        expect(ioFogManager.create).to.not.have.been.called
+      })
+
+      it('is accepted on other control planes', async () => {
+        process.env.CONTROL_PLANE = 'remote'
+        await ioFogService.createFogEndPoint(named, isCLI, transaction)
+        expect(ioFogManager.create).to.have.been.calledOnce
+      })
+    })
+
     context('when routerMode is edge', () => {
       it('validates upstream routers for router creation', async () => {
         await $subject
@@ -350,6 +368,27 @@ describe('ioFog Service', () => {
       const renamed = { ...fogData, name: 'new-name' }
       return expect(ioFogService.updateFogEndPoint(renamed, isCLI, transaction))
         .to.be.rejectedWith('Agent Resource Name is immutable')
+    })
+
+    context('when an existing agent has the name of a NATS hub pod', () => {
+      const data = { ...fogData, natsMode: 'server' }
+
+      beforeEach(() => {
+        process.env.CONTROL_PLANE = 'kubernetes'
+        ioFogManager.findOne.withArgs({ uuid }).resolves({ ...oldFog, name: 'nats-1' })
+      })
+
+      afterEach(() => { delete process.env.CONTROL_PLANE })
+
+      it('refuses the change to a server', () => {
+        return expect(ioFogService.updateFogEndPoint(data, isCLI, transaction)).to.be.rejectedWith(Errors.ValidationError, /nats-1/)
+      })
+
+      it('still accepts updates when it already is a server', async () => {
+        FogPlatformSpecManager.getParsedSpec.resolves({ spec: { natsMode: 'server' } })
+        await ioFogService.updateFogEndPoint(data, isCLI, transaction)
+        expect(ioFogManager.update).to.have.been.calledOnce
+      })
     })
 
     context('when a leaf submits upstream NATS servers', () => {

@@ -6,6 +6,8 @@ const Validator = require('../../../src/schemas')
 const FogProvisionKeyManager = require('../../../src/data/managers/iofog-provision-key-manager')
 const MicroserviceManager = require('../../../src/data/managers/microservice-manager')
 const ioFogManager = require('../../../src/data/managers/iofog-manager')
+const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
+const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
 const FogPlatformStatusManager = require('../../../src/data/managers/fog-platform-status-manager')
 const FogKeyService = require('../../../src/services/iofog-key-service')
 const AppHelper = require('../../../src/helpers/app-helper')
@@ -2585,6 +2587,20 @@ describe('Agent Service', () => {
 
     beforeEach(() => {
       $sandbox.stub(ioFogManager, 'delete').returns($deleteResponse)
+      $sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
+      $sandbox.stub(ReconcileOutboxManager, 'enqueueNatsPeerRemoval').resolves()
+    })
+
+    it('queues the JetStream peer removal only for an agent that runs a NATS server', async () => {
+      const fog = { uuid: $uuid, name: 'edge-1' }
+      await AgentService.deleteNode(fog, transaction)
+      NatsInstanceManager.findByFog.resolves({ isLeaf: true })
+      await AgentService.deleteNode(fog, transaction)
+      expect(ReconcileOutboxManager.enqueueNatsPeerRemoval).to.not.have.been.called
+
+      NatsInstanceManager.findByFog.resolves({ isLeaf: false })
+      await AgentService.deleteNode(fog, transaction)
+      expect(ReconcileOutboxManager.enqueueNatsPeerRemoval).to.have.been.calledOnceWith({ serverName: 'edge-1', fogUuid: $uuid }, transaction)
     })
 
     it('calls ioFogManager#delete() with correct args', async () => {

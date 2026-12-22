@@ -158,19 +158,12 @@ describe('k8s-client integration', function () {
     })
   })
 
-  describe('StatefulSet rollout', function () {
-    const statefulSetName = 'nats'
-
-    it('rolloutStatefulSet patches the nats StatefulSet and returns it', async function () {
+  describe('StatefulSet', function () {
+    it('getStatefulSet returns the replica count, and null for an unknown name', async function () {
       if (!namespace) this.skip()
-      const result = await k8sClient.rolloutStatefulSet(statefulSetName)
-      expect(result).to.be.an('object')
-      expect(result.metadata).to.be.an('object')
-      expect(result.metadata.name).to.equal(statefulSetName)
-      expect(result.spec).to.have.property('template')
-      const restartedAt = result.spec.template.metadata?.annotations?.['kubectl.kubernetes.io/restartedAt']
-      expect(restartedAt).to.be.a('string')
-      expect(new Date(restartedAt).getTime()).to.be.closeTo(Date.now(), 5000)
+      const result = await k8sClient.getStatefulSet('nats')
+      expect(result.spec.replicas).to.be.a('number')
+      expect(await k8sClient.getStatefulSet('no-such-statefulset', { ignoreNotFound: true })).to.equal(null)
     })
   })
 })

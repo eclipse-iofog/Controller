@@ -15,7 +15,7 @@ The Controller keeps four certificate authorities for the whole fleet. Each is s
 | Secret | Signs |
 | --- | --- |
 | `default-router-local-ca` | Router messaging certificates (`router-local-server-*`, `router-local-agent-*`) |
-| `default-nats-local-ca` | NATS MQTT certificates (`nats-mqtt-*`) |
+| `default-nats-local-ca` | NATS certificates for the client and MQTT ports (`nats-mqtt-*`) |
 | `router-site-ca` | Certificates for links between routers |
 | `nats-site-ca` | Certificates for links between NATS servers and leaves |
 
@@ -27,10 +27,12 @@ The Controller doesn't create certificate authorities at startup. It acts when a
 
 1. Creates any missing certificate authority, self-signed and valid for 60 months. A CA you imported first is used as it is. Host and mode changes never rotate a site CA.
 2. Creates or replaces the router and NATS certificates the node's modes need. The operator host is the platform spec host when set, otherwise the node host.
-3. Puts the operator host on the certificate with the fixed local and bridge names, such as `router.default.svc.bridge.local` and `nats.default.svc.bridge.local`. It doesn't add the node's IP addresses.
+3. Puts the operator host on the certificate with the fixed local and bridge names, such as `router.default.svc.bridge.local` and `nats.default.svc.bridge.local`. The NATS client certificate also lists `localhost` and `127.0.0.1`. It doesn't add the node's IP addresses.
 4. Updates the certificate secret in place. That raises the version of the volume mount that carries it and sets the `volumeMounts` change flag, so Edgelet loads the new certificate. A new certificate's mount starts at version 1.
 
-A certificate is replaced only when its record is missing, when its host list doesn't contain the operator host, or when its mode changes to or from `none`. Switching a router between `edge` and `interior`, or NATS between `leaf` and `server`, keeps certificates that already list the operator host. A change of node IP address alone doesn't reissue certificates.
+A certificate is replaced only when its record is missing, when its host list lacks a name it needs, or when its mode changes to or from `none`. Switching a router between `edge` and `interior`, or NATS between `leaf` and `server`, keeps certificates that already list every name they need. Extra names on a certificate don't cause a new one. A change of node IP address alone doesn't reissue certificates.
+
+A periodic check also finds NATS certificates that lack a name and issues them again, so an upgrade needs no action from you.
 
 Normal node lifecycle needs no manual PKI step.
 

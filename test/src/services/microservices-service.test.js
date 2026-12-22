@@ -40,6 +40,7 @@ const FleetKnowledgeManager = require('../../../src/data/managers/fleet-knowledg
 const RbacRoleManager = require('../../../src/data/managers/rbac-role-manager')
 const ErrorMessages = require('../../../src/helpers/error-messages')
 const RbacServiceAccountManager = require('../../../src/data/managers/rbac-service-account-manager')
+const NatsCaService = require('../../../src/services/nats-ca-service')
 const NatsAuthService = require('../../../src/services/nats-auth-service')
 const Errors = require('../../../src/helpers/errors')
 
@@ -812,6 +813,7 @@ describe('Microservices Service', () => {
         $sandbox.stub(NatsAuthService, 'reissueUserForMicroservice').resolves()
         $sandbox.stub(NatsAuthService, 'ensureUserForMicroservice').resolves()
         $sandbox.stub(MicroserviceEnvManager, 'delete').resolves()
+        $sandbox.stub(NatsCaService, 'removeCaMount').resolves()
         $sandbox.stub(VolumeMountService, 'unlinkVolumeMountEndpoint').resolves()
         $sandbox.stub(MicroserviceManager, 'update').resolves()
       })
@@ -822,7 +824,9 @@ describe('Microservices Service', () => {
         expect(NatsAuthService.revokeMicroserviceUser).to.have.been.calledOnceWith(msvcUuid, transaction)
         expect(NatsAuthService.reissueUserForMicroservice).to.not.have.been.called
         expect(NatsAuthService.ensureUserForMicroservice).to.not.have.been.called
-        expect(MicroserviceEnvManager.delete).to.have.been.calledTwice
+        const removedKeys = MicroserviceEnvManager.delete.getCalls().map((call) => call.args[0].key)
+        expect(removedKeys).to.eql(['NATS_CREDS_PATH', 'NATS_SERVER_URL', 'NATS_CA_PATH'])
+        expect(NatsCaService.removeCaMount).to.have.been.calledOnceWith(sinon.match({ uuid: msvcUuid }), transaction)
         expect(VolumeMappingManager.delete).to.have.been.calledOnce
       })
     })

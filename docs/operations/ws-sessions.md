@@ -65,10 +65,10 @@ The Controller finds the hub by these addresses, in order:
 
 | Control plane | NATS relay | AMQP relay |
 | --- | --- | --- |
-| Kubernetes | `nats-server.{namespace}.svc.cluster.local`, then the hub host | `router.{namespace}.svc.cluster.local`, then the default router host |
+| Kubernetes | `nats.{namespace}.svc.cluster.local`, then the hub host | `router.{namespace}.svc.cluster.local`, then the default router host |
 | Remote | `nats.default.svc.bridge.local`, then the hub host | `router.default.svc.bridge.local`, then the default router host |
 
-The NATS relay uses the hub client port, `4222` by default. The AMQP relay uses the router messaging port, `5671` by default.
+The NATS relay uses the hub client port, `4222` by default, over TLS. It checks the server with the `default-nats-local-ca` certificate authority. The AMQP relay uses the router messaging port, `5671` by default.
 
 When the relay backend is down, the Controller closes a new cross-replica session with code `1013` and the reason `Relay unavailable for cross-replica session`. Set `server.webSocket.ha.failFastOnRouterUnavailable` to `false` to skip that check. A session whose user and node reach the same replica doesn't need the relay.
 

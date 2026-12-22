@@ -1,13 +1,14 @@
 const { connect, credsAuthenticator } = require('@nats-io/transport-node')
 const config = require('../config')
 const logger = require('../logger')
-const Constants = require('../helpers/constants')
-const { createDedupeHostList, aggregateConnectError } = require('../helpers/connect-endpoint-utils')
+const { buildHubHostList, isKubernetesControlPlane } = require('../helpers/nats-hub-endpoint')
+const { aggregateConnectError } = require('../helpers/connect-endpoint-utils')
 const NatsInstanceManager = require('../data/managers/nats-instance-manager')
 const NatsAccountManager = require('../data/managers/nats-account-manager')
 const NatsUserManager = require('../data/managers/nats-user-manager')
 const NatsAuthService = require('./nats-auth-service')
 const SecretService = require('./secret-service')
+const NatsCaService = require('./nats-ca-service')
 const { runInTransaction, PRIORITY_BACKGROUND } = require('../helpers/transaction-runner')
 
 const NATS_DEFAULT_PORT = 4222
@@ -79,14 +80,16 @@ class NatsRelayConnectionManager {
     try {
       const { hosts, port } = await this._resolveHubEndpoint()
       const creds = await this._loadControllerRelayCreds()
+      const ca = await this._loadHubCa()
       const connectAttempts = []
 
       for (let attempt = 0; attempt < hosts.length; attempt++) {
         const host = hosts[attempt]
-        const servers = `nats://${host}:${port}`
+        const servers = `tls://${host}:${port}`
         try {
           const nc = await this._connectFn({
             servers,
+            tls: { ca },
             authenticator: credsAuthenticator(creds),
             maxReconnectAttempts: this.maxReconnectAttempts,
             reconnect: true,
@@ -172,38 +175,7 @@ class NatsRelayConnectionManager {
   }
 
   _buildHubHostList (hub) {
-    if (this._isKubernetes()) {
-      return this._kubernetesHubHosts(hub)
-    }
-    return this._remoteHubHosts(hub)
-  }
-
-  _kubernetesHubHosts (hub) {
-    const { hosts, addHost } = createDedupeHostList()
-
-    const namespace = process.env.CONTROLLER_NAMESPACE || this._config.get('app.namespace')
-    if (namespace && namespace.trim().length > 0) {
-      addHost(`${Constants.DEFAULT_NATS_K8S_SERVICE}.${namespace.trim()}.svc.cluster.local`)
-    }
-    if (hub.host) {
-      addHost(hub.host)
-    }
-    if (hosts.length === 0) {
-      addHost(Constants.DEFAULT_NATS_K8S_SERVICE)
-    }
-    return hosts
-  }
-
-  _remoteHubHosts (hub) {
-    const { hosts, addHost } = createDedupeHostList()
-
-    addHost(Constants.NATS_BRIDGE_DNS_SAN)
-
-    if (hub.host) {
-      addHost(hub.host)
-    }
-
-    return hosts
+    return buildHubHostList(hub, this._config)
   }
 
   async _getHubRecord () {
@@ -219,6 +191,13 @@ class NatsRelayConnectionManager {
     }
     this.cachedHubRecord = hub
     return hub
+  }
+
+  async _loadHubCa () {
+    return runInTransaction(
+      (transaction) => NatsCaService.getClientCa(transaction),
+      { priority: PRIORITY_BACKGROUND, label: 'nats-relay-hub-ca' }
+    )
   }
 
   async _loadControllerRelayCreds () {
@@ -306,8 +285,7 @@ class NatsRelayConnectionManager {
   }
 
   _isKubernetes () {
-    const controlPlane = process.env.CONTROL_PLANE || this._config.get('app.ControlPlane')
-    return controlPlane && controlPlane.toLowerCase() === 'kubernetes'
+    return isKubernetesControlPlane(this._config)
   }
 
   async shutdown () {

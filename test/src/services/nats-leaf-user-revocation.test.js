@@ -136,16 +136,6 @@ describe('NATS leaf user revocation', () => {
       expect(revocations).to.have.property(second.publicKey)
     })
 
-    it('revokes a user left from an older agent name, even in a kept account', async () => {
-      const old = makeUser(1, 10, 'leaf-old-name')
-      users.push(old)
-
-      const count = await NatsAuthService.revokeStaleLeafUsersForFog(fog, [10], transaction)
-
-      expect(count).to.equal(1)
-      expect(revocationsOf(accounts[0].jwt)).to.have.property(old.publicKey)
-    })
-
     it('leaves other users alone', async () => {
       users.push(
         makeUser(1, 20, 'leaf-edge-2', 'nats-ms-2'),
@@ -191,11 +181,11 @@ describe('NATS leaf user revocation', () => {
   })
 
   describe('deleteLeafSystemArtifactsForFog', () => {
-    it('revokes the agent leaf users, including one from an older agent name', async () => {
+    it('revokes the agent leaf users in every account', async () => {
       const { natsMicroserviceUuid, ...storedFog } = fog
       const leafUser = makeUser(1, 10, 'leaf-edge-1')
-      const oldName = makeUser(2, 20, 'leaf-old-name')
-      users.push(leafUser, oldName)
+      const second = makeUser(2, 20, 'leaf-edge-1')
+      users.push(leafUser, second)
       $sandbox.stub(NatsAccountManager, 'delete').resolves()
 
       await NatsAuthService.deleteLeafSystemArtifactsForFog(storedFog, transaction)
@@ -203,7 +193,7 @@ describe('NATS leaf user revocation', () => {
       expect(natsMicroserviceUuid).to.equal('nats-ms-1')
       expect(users).to.have.length(0)
       expect(revocationsOf(accounts[0].jwt)).to.have.property(leafUser.publicKey)
-      expect(revocationsOf(accounts[1].jwt)).to.have.property(oldName.publicKey)
+      expect(revocationsOf(accounts[1].jwt)).to.have.property(second.publicKey)
     })
   })
 

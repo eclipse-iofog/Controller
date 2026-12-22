@@ -406,51 +406,18 @@ async function watchLoadBalancerIP (serviceName, maxRetries = 10, retryInterval 
   return null
 }
 
-/**
- * Trigger a rollout of a StatefulSet by patching the pod template annotation
- * kubectl.kubernetes.io/restartedAt to the current timestamp (RFC3339).
- * There is no direct rollout API; changing the pod template causes the controller to rolling-update.
- * @param {string} statefulSetName - Name of the StatefulSet
- * @returns {Promise<Object>} The patched StatefulSet
- */
-async function rolloutStatefulSet (statefulSetName) {
-  if (!CONTROLLER_NAMESPACE) {
-    throw new Error('CONTROLLER_NAMESPACE is not set; cannot rollout StatefulSet')
-  }
-  logger.debug(`Rolling out StatefulSet: ${statefulSetName} in namespace: ${CONTROLLER_NAMESPACE}`)
+async function getStatefulSet (statefulSetName, options = {}) {
+  const { ignoreNotFound = false } = options
+  logger.debug(`Getting StatefulSet: ${statefulSetName} in namespace: ${CONTROLLER_NAMESPACE}`)
   try {
     const api = await getK8sAppsApi()
-    const k8s = await getK8sModule()
-    const restartedAt = new Date().toISOString()
-    const patch = {
-      spec: {
-        template: {
-          metadata: {
-            annotations: {
-              'kubectl.kubernetes.io/restartedAt': restartedAt
-            }
-          }
-        }
-      }
-    }
-    const patchOptions = (typeof k8s.setHeaderOptions === 'function' && k8s.PatchStrategy) != null
-      ? k8s.setHeaderOptions('Content-Type', 'application/merge-patch+json')
-      : { headers: { 'Content-Type': 'application/merge-patch+json' } }
-    const response = await api.patchNamespacedStatefulSet(
-      { name: statefulSetName, namespace: CONTROLLER_NAMESPACE, body: patch },
-      patchOptions
-    )
-    const body = _responseBody(response)
-    logger.info(`Successfully rolled out StatefulSet: ${statefulSetName}`)
-    return body
+    const response = await api.readNamespacedStatefulSet({ name: statefulSetName, namespace: CONTROLLER_NAMESPACE })
+    return _responseBody(response)
   } catch (error) {
-    if (isK8sNotFound(error)) {
-      logger.warn(`StatefulSet ${statefulSetName} not found during rollout`)
-    } else if (isK8sConflict(error)) {
-      logger.warn(`StatefulSet ${statefulSetName} conflict during rollout (409)`)
-    } else {
-      _normalizeK8sError(error, `Failed to rollout StatefulSet ${statefulSetName}`)
+    if (ignoreNotFound && isK8sNotFound(error)) {
+      return null
     }
+    _normalizeK8sError(error, `Failed to get StatefulSet ${statefulSetName}`)
     throw error
   }
 }
@@ -469,5 +436,5 @@ module.exports = {
   updateService,
   watchLoadBalancerIP,
   checkKubernetesEnvironment,
-  rolloutStatefulSet
+  getStatefulSet
 }

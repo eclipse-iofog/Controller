@@ -34,14 +34,14 @@ describe('helpers/nats-server-url', () => {
       const url = resolveNatsServerUrl({
         hub: { host: '10.0.0.5', serverPort: 4222 }
       })
-      expect(url).to.equal('nats://10.0.0.5:4222')
+      expect(url).to.equal('tls://10.0.0.5:4222')
     })
 
     it('defaults hub serverPort to 4222', () => {
       const url = resolveNatsServerUrl({
         hub: { host: 'hub.example.com', serverPort: null }
       })
-      expect(url).to.equal('nats://hub.example.com:4222')
+      expect(url).to.equal('tls://hub.example.com:4222')
     })
 
     it('throws when fog has no local NATS and hub is missing', () => {

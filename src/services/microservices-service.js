@@ -52,6 +52,7 @@ const CatalogContainer = require('../helpers/microservice-container-catalog')
 const RbacServiceAccountManager = require('../data/managers/rbac-service-account-manager')
 const RbacRoleManager = require('../data/managers/rbac-role-manager')
 const NatsAuthService = require('./nats-auth-service')
+const NatsCaService = require('./nats-ca-service')
 const NatsUserRuleManager = require('../data/managers/nats-user-rule-manager')
 const NatsRuleJwtValidation = require('../helpers/nats-rule-jwt-validation')
 const NatsInstanceManager = require('../data/managers/nats-instance-manager')
@@ -92,14 +93,19 @@ async function _resolveServiceAccountForUserResponse (microservice, transaction)
 }
 const NATS_CREDS_PATH_ENV = 'NATS_CREDS_PATH'
 const NATS_SERVER_URL_ENV = 'NATS_SERVER_URL'
+const NATS_CA_PATH_ENV = 'NATS_CA_PATH'
 
 async function _upsertMicroserviceEnv (microserviceUuid, key, value, transaction) {
   const existing = await MicroserviceEnvManager.findOne({ microserviceUuid, key }, transaction)
   if (existing) {
+    if (existing.value === value) {
+      return false
+    }
     await MicroserviceEnvManager.update({ id: existing.id }, { value }, transaction)
   } else {
     await MicroserviceEnvManager.create({ microserviceUuid, key, value }, transaction)
   }
+  return true
 }
 
 async function _resolveNatsServerUrlForMicroservice (microservice, transaction) {
@@ -150,6 +156,53 @@ async function _createOrUpdateServiceAccountForMicroservice (microserviceUuid, m
   }, transaction)
 }
 
+/**
+ * Gives a microservice the NATS server URL and the CA that signs the server certificates.
+ * A container only reads these when it starts, so a microservice that already had NATS
+ * access is rebuilt when one of them changes.
+ */
+async function _applyNatsConnectionSettings (microservice, transaction) {
+  const caAdded = await NatsCaService.ensureCaMount(microservice, transaction)
+  const caPathChanged = await _upsertMicroserviceEnv(microservice.uuid, NATS_CA_PATH_ENV, NatsCaService.CA_FILE_PATH, transaction)
+  let changed = caAdded || caPathChanged
+  try {
+    const natsServerUrl = await _resolveNatsServerUrlForMicroservice(microservice, transaction)
+    const urlChanged = await _upsertMicroserviceEnv(microservice.uuid, NATS_SERVER_URL_ENV, natsServerUrl, transaction)
+    changed = changed || urlChanged
+  } finally {
+    // Also when there is no server to connect to: the CA is saved by then.
+    if (changed && microservice.natsCredsSecretName) {
+      await MicroserviceManager.update({ uuid: microservice.uuid }, { rebuild: true }, transaction)
+      await ChangeTrackingService.update(microservice.iofogUuid, ChangeTrackingService.events.microserviceList, transaction)
+    }
+  }
+}
+
+/** Updates the NATS URL and CA of every microservice with NATS access on an agent. */
+async function refreshNatsConnectionSettingsForFog (iofogUuid, transaction) {
+  const microservices = await MicroserviceManager.findAll({ iofogUuid, natsAccess: true }, transaction)
+  for (const microservice of microservices || []) {
+    try {
+      await _applyNatsConnectionSettings(microservice, transaction)
+    } catch (error) {
+      if (error.name !== 'ValidationError') {
+        throw error
+      }
+      logger.warn(`NATS server URL of microservice ${microservice.uuid} not updated: ${error.message}`)
+    }
+  }
+}
+
+async function hasMissingNatsCaForFog (iofogUuid, transaction) {
+  const microservices = await MicroserviceManager.findAll({ iofogUuid, natsAccess: true }, transaction)
+  for (const microservice of microservices || []) {
+    if (!(await MicroserviceEnvManager.findOne({ microserviceUuid: microservice.uuid, key: NATS_CA_PATH_ENV }, transaction))) {
+      return true
+    }
+  }
+  return false
+}
+
 async function _ensureNatsCredsForMicroservice (microservice, transaction) {
   if (!microservice.iofogUuid) {
     return
@@ -191,14 +244,13 @@ async function _ensureNatsCredsForMicroservice (microservice, transaction) {
     }, transaction)
   }
 
-  const natsServerUrl = await _resolveNatsServerUrlForMicroservice(microservice, transaction)
   await _upsertMicroserviceEnv(
     microservice.uuid,
     NATS_CREDS_PATH_ENV,
     `${containerDest}/${credsPath}`,
     transaction
   )
-  await _upsertMicroserviceEnv(microservice.uuid, NATS_SERVER_URL_ENV, natsServerUrl, transaction)
+  await _applyNatsConnectionSettings(microservice, transaction)
 
   await MicroserviceManager.update(
     { uuid: microservice.uuid },
@@ -225,6 +277,11 @@ async function _detachNatsCredsForMicroservice (microservice, transaction) {
     { microserviceUuid: microservice.uuid, key: NATS_SERVER_URL_ENV },
     transaction
   )
+  await MicroserviceEnvManager.delete(
+    { microserviceUuid: microservice.uuid, key: NATS_CA_PATH_ENV },
+    transaction
+  )
+  await NatsCaService.removeCaMount(microservice, transaction)
 
   await VolumeMappingManager.delete({
     microserviceUuid: microservice.uuid,
@@ -3361,6 +3418,8 @@ async function reconcileNatsForApplication (applicationId, transaction) {
 }
 
 module.exports = {
+  hasMissingNatsCaForFog,
+  refreshNatsConnectionSettingsForFog: TransactionDecorator.generateTransaction(refreshNatsConnectionSettingsForFog),
   createMicroserviceEndPoint: TransactionDecorator.generateTransaction(createMicroserviceEndPoint),
   createPortMappingEndPoint: TransactionDecorator.generateTransaction(createPortMappingEndPoint),
   createSystemPortMappingEndPoint: TransactionDecorator.generateTransaction(createSystemPortMappingEndPoint),

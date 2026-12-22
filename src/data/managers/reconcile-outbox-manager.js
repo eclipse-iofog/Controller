@@ -1,6 +1,10 @@
+const { Op } = require('sequelize')
 const BaseManager = require('./base-manager')
 const models = require('../models')
 const { buildIdempotencyKey } = require('../../helpers/reconcile-outbox-keys')
+
+// Rows of this kind need network calls and their own retry times, so their job handles them.
+const NATS_PEER_REMOVAL_KIND = 'nats_peer_removal'
 
 class ReconcileOutboxManager extends BaseManager {
   getEntity () {
@@ -108,6 +112,19 @@ class ReconcileOutboxManager extends BaseManager {
     return this.enqueue('agent_propagation', payload, idempotencyKey, transaction)
   }
 
+  async enqueueNatsPeerRemoval (payload, transaction) {
+    const idempotencyKey = buildIdempotencyKey(NATS_PEER_REMOVAL_KIND, payload)
+    return this.enqueue(NATS_PEER_REMOVAL_KIND, payload, idempotencyKey, transaction)
+  }
+
+  async findPendingNatsPeerRemovals (transaction) {
+    return this.getEntity().findAll({
+      where: { kind: NATS_PEER_REMOVAL_KIND, processedAt: null },
+      order: [['id', 'ASC']],
+      transaction
+    })
+  }
+
   async claimUnprocessed (limit, transaction) {
     const sequelize = models.sequelize
     const dialect = sequelize.getDialect()
@@ -116,7 +133,7 @@ class ReconcileOutboxManager extends BaseManager {
 
     if (dialect === 'sqlite') {
       return Entity.findAll({
-        where: { processedAt: null },
+        where: { processedAt: null, kind: { [Op.ne]: NATS_PEER_REMOVAL_KIND } },
         order: [['id', 'ASC']],
         limit: safeLimit,
         transaction
@@ -128,12 +145,12 @@ class ReconcileOutboxManager extends BaseManager {
     const rows = await sequelize.query(
       `SELECT id, kind, payload, idempotency_key AS idempotencyKey, created_at AS createdAt, processed_at AS processedAt, last_error AS lastError
        FROM ${quotedTable}
-       WHERE processed_at IS NULL
+       WHERE processed_at IS NULL AND kind <> :excludedKind
        ORDER BY id ASC
        LIMIT :limit
        FOR UPDATE SKIP LOCKED`,
       {
-        replacements: { limit: safeLimit },
+        replacements: { limit: safeLimit, excludedKind: NATS_PEER_REMOVAL_KIND },
         type: sequelize.QueryTypes.SELECT,
         transaction
       }

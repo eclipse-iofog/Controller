@@ -49,6 +49,7 @@ const {
   buildNatsServerCertificateHostList,
   buildNatsMqttCertificateHostList
 } = require('../helpers/cert-dns-sans')
+const { requiresClientTls } = require('../helpers/nats-client-tls')
 const logger = require('../logger')
 const K8sClient = require('../utils/k8s-client')
 const { Op } = require('sequelize')
@@ -80,6 +81,7 @@ const NATS_CONFIG_KEY = 'server.conf'
 const natsLeafCredsConfigMap = (fog) => `nats-leaf-creds-${_fogToken(fog)}`
 const natsJwtBundleConfigMap = (fog) => `nats-jwt-bundle-${_fogToken(fog)}`
 const natsJwtDirMount = (fog) => `nats-jwt-dir-${_fogToken(fog)}`
+const natsServerName = (fog) => (fog && fog.name) || (fog && fog.uuid) || 'nats'
 const natsJetstreamKeySecretName = (fog) => `nats-jetstream-key-${_fogToken(fog)}`
 const K8S_NATS_SERVER_CONFIG_MAP = 'iofog-nats-config'
 const K8S_NATS_JWT_BUNDLE_CONFIG_MAP = 'iofog-nats-jwt-bundle'
@@ -860,8 +862,9 @@ async function _patchK8sHubOperatorJwtExternal (operatorJwt) {
   }
 }
 
-async function _rolloutNatsStatefulSetExternal () {
-  await K8sClient.rolloutStatefulSet('nats')
+/** The TLS block of the client port, or nothing for a server that doesn't use TLS there. */
+function _clientTlsConfig (server) {
+  return requiresClientTls(server) ? readTemplate('client-tls.conf') : ''
 }
 
 function _resolveParentTransaction (maybeTransaction, explicitlyPassed) {
@@ -893,41 +896,14 @@ function _scheduleK8sAfterCommit (transaction, fn) {
   }
 }
 
-async function _applyEnsureNatsK8sExternal (k8sHubPatch, k8sRollout) {
-  if (!k8sHubPatch) {
+async function _applyHubRoutesK8sExternal (desiredControllerRoutes) {
+  if (!desiredControllerRoutes) {
     return
   }
   try {
-    await _patchK8sHubConfigMapClusterRoutesExternal(k8sHubPatch)
+    await _patchK8sHubConfigMapClusterRoutesExternal(desiredControllerRoutes)
   } catch (err) {
     logger.warn(`Failed to patch Kubernetes NATS hub ConfigMap cluster routes: ${err.message}`)
-    return
-  }
-  if (!k8sRollout) {
-    return
-  }
-  try {
-    await _rolloutNatsStatefulSetExternal()
-  } catch (rolloutErr) {
-    logger.warn(`Failed to rollout NATS StatefulSet after hub ConfigMap patch: ${rolloutErr.message}`)
-  }
-}
-
-async function _applyCleanupNatsK8sExternal (k8sCleanup) {
-  if (!k8sCleanup) {
-    return
-  }
-  try {
-    await _patchK8sHubConfigMapClusterRoutesExternal(k8sCleanup.desiredControllerRoutes)
-    if (k8sCleanup.rollout) {
-      try {
-        await _rolloutNatsStatefulSetExternal()
-      } catch (rolloutErr) {
-        logger.warn(`Failed to rollout NATS StatefulSet after hub ConfigMap patch: ${rolloutErr.message}`)
-      }
-    }
-  } catch (err) {
-    logger.warn(`Failed to patch Kubernetes NATS hub ConfigMap cluster routes after cleanup: ${err.message}`)
   }
 }
 
@@ -949,21 +925,6 @@ async function _applyK8sHubAuthExternal ({ fullServerJwtBundle, hubOperatorJwt }
   }
 }
 
-function _clusterConfigRequiresRebuild (oldRoutes, newRoutes) {
-  const oldList = oldRoutes || []
-  const newList = newRoutes || []
-  const oldClustered = oldList.length > 0
-  const newClustered = newList.length > 0
-  if (oldClustered !== newClustered) {
-    return true
-  }
-  if (!oldClustered || newList.length >= oldList.length) {
-    return false
-  }
-  const oldSet = new Set(oldList)
-  return newList.every((route) => oldSet.has(route))
-}
-
 function _sameRouteSet (left, right) {
   const leftList = left || []
   const rightList = right || []
@@ -974,15 +935,10 @@ function _sameRouteSet (left, right) {
   return rightList.every((route) => leftSet.has(route))
 }
 
+/** The route list to write to the hub ConfigMap, or null when it did not change. */
 function _controllerClusterRouteUpdate (oldRoutes, newRoutes) {
   const nextRoutes = newRoutes || []
-  if (_sameRouteSet(oldRoutes, nextRoutes)) {
-    return { k8sHubPatch: null, k8sRollout: false }
-  }
-  return {
-    k8sHubPatch: nextRoutes,
-    k8sRollout: _clusterConfigRequiresRebuild(oldRoutes, nextRoutes)
-  }
+  return _sameRouteSet(oldRoutes, nextRoutes) ? null : nextRoutes
 }
 
 async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCertName, configMapName, configKey, template, isHub, isServerMode, transaction) {
@@ -1002,14 +958,14 @@ async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCer
   const leafAdvertiseHose = fog.host || fog.ipAddress || fog.ipAddressExternal
   const jsMaxMemory = _normalizeJetstreamSize(natsInstance.jsMemoryStoreSize, DEFAULT_JS_MEMORY_STORE_SIZE)
   const jsMaxFile = _normalizeJetstreamSize(natsInstance.jsStorageSize, DEFAULT_JS_STORAGE_SIZE)
-  const serverName = (fog && fog.name) || (fog && fog.uuid) || 'nats'
   const variables = {
+    NATS_CLIENT_TLS: _clientTlsConfig({ isHub, isSystem: fog && fog.isSystem }),
     OPERATOR_JWT: operator ? operator.jwt : undefined,
     SYSTEM_ACCOUNT: systemAccount.publicKey,
     NATS_CLUSTER_ROUTES: JSON.stringify(clusterRoutes),
     NATS_LEAF_REMOTES: JSON.stringify(leafRemotes),
     CONTROLLER_NAME: (process.env.CONTROLLER_NAME || config.get('app.name')),
-    SERVER_NAME: _escapeConfString(serverName),
+    SERVER_NAME: _escapeConfString(natsServerName(fog)),
     JETSTREAM_DOMAIN: _escapeConfString(jetstreamDomain),
     JETSTREAM_KEY: _escapeConfString(jetstreamKey.jsk),
     JETSTREAM_PREV_KEY: _escapeConfString(jetstreamKey.prevKey || ''),
@@ -1153,26 +1109,6 @@ async function _replaceLeafUpstreamConnections (sourceId, upstreamNats, transact
         destNats: upstream.id
       }, transaction)
     }
-  }
-}
-
-async function _flagClusterRouteRebuilds (oldRoutesByInstanceId, transaction) {
-  const servers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction) || []
-  for (const server of servers) {
-    const oldRoutes = (oldRoutesByInstanceId && oldRoutesByInstanceId.get(server.id)) || []
-    const newRoutes = await _computeClusterRoutesForInstance(server, transaction)
-    if (!_clusterConfigRequiresRebuild(oldRoutes, newRoutes) || !server.iofogUuid) {
-      continue
-    }
-    const natsMicroservice = await MicroserviceManager.findOne({
-      iofogUuid: server.iofogUuid,
-      name: getSystemMicroserviceName('nats')
-    }, transaction)
-    if (!natsMicroservice) {
-      continue
-    }
-    await MicroserviceManager.update({ uuid: natsMicroservice.uuid }, { rebuild: true }, transaction)
-    await ChangeTrackingService.update(server.iofogUuid, ChangeTrackingService.events.microserviceList, transaction)
   }
 }
 
@@ -1618,19 +1554,11 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   ]
 
   const instance = await NatsInstanceManager.findByFog(fog.uuid, transaction)
-  let oldRoutesByInstanceId = null
   const repairsServerMesh = !isLeaf || !!(instance && !instance.isLeaf)
   const trackControllerRoutes = repairsServerMesh && _isKubernetesControlPlane()
   let oldControllerRoutes = null
   if (trackControllerRoutes) {
     oldControllerRoutes = await _getControllerManagedClusterRoutes(transaction)
-  }
-  if (repairsServerMesh) {
-    const allServerInstances = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
-    oldRoutesByInstanceId = new Map()
-    for (const inst of allServerInstances || []) {
-      oldRoutesByInstanceId.set(inst.id, await _computeClusterRoutesForInstance(inst, transaction))
-    }
   }
   const jsStorageSizeRaw = (natsConfig && natsConfig.jsStorageSize) != null ? String(natsConfig.jsStorageSize).trim() : null
   const jsMemoryStoreSizeRaw = (natsConfig && natsConfig.jsMemoryStoreSize) != null ? String(natsConfig.jsMemoryStoreSize).trim() : null
@@ -1678,6 +1606,7 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   await _storeNatsUpstreams(savedInstance, fog, natsConfig, defaultHub, transaction)
   if (savedInstance.isLeaf && instance && !instance.isLeaf) {
     await _repairServerClusterMesh(transaction)
+    await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: natsServerName(fog), fogUuid: fog.uuid }, transaction)
   }
 
   await _renderAndPersistNatsConfig(
@@ -1694,16 +1623,12 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   )
 
   let k8sHubPatch = null
-  let k8sRollout = false
   if (trackControllerRoutes) {
     const newControllerRoutes = await _getControllerManagedClusterRoutes(transaction)
-    const controllerRouteUpdate = _controllerClusterRouteUpdate(oldControllerRoutes, newControllerRoutes)
-    k8sHubPatch = controllerRouteUpdate.k8sHubPatch
-    k8sRollout = controllerRouteUpdate.k8sRollout
+    k8sHubPatch = _controllerClusterRouteUpdate(oldControllerRoutes, newControllerRoutes)
   }
 
   if (repairsServerMesh) {
-    await _flagClusterRouteRebuilds(oldRoutesByInstanceId, transaction)
     const allServerInstancesNow = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
     const otherInstances = (allServerInstancesNow || []).filter(i => i.id !== savedInstance.id)
     if (otherInstances.length > 0) {
@@ -1753,12 +1678,14 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   await _replaceMicroserviceEnv(microservice.uuid, env, transaction)
   await _ensureNatsPorts(microservice.uuid, [serverPort, clusterPort, leafPort, mqttPort, httpPort], transaction, fog.uuid)
 
-  if (anyVolumeMappingCreated) {
+  // The mode is an environment variable of the container, so a change of mode needs a new one.
+  const modeChanged = !!instance && !!instance.isLeaf !== isLeaf
+  if (anyVolumeMappingCreated || modeChanged) {
     await MicroserviceManager.update({ uuid: microservice.uuid }, { rebuild: true }, transaction)
   }
   await ChangeTrackingService.update(fog.uuid, ChangeTrackingService.events.microserviceList, transaction)
 
-  return { microservice, k8sHubPatch, k8sRollout }
+  return { microservice, k8sHubPatch }
 }
 
 /** @deprecated Use phased ensure; kept for grep gates and direct unit tests */
@@ -1805,7 +1732,7 @@ async function _ensureNatsForFogPhased (fog, natsConfig, { priority = PRIORITY_I
     (transaction) => ensureNatsForFogTopologyDb(fog, natsConfig, prep, authCtx, transaction),
     { priority, label: 'nats.ensure.topology' }
   )
-  await _applyEnsureNatsK8sExternal(result && result.k8sHubPatch, result && result.k8sRollout)
+  await _applyHubRoutesK8sExternal(result && result.k8sHubPatch)
   return result && result.microservice
 }
 
@@ -1868,32 +1795,16 @@ async function cleanupNatsForFogDb (fog, transaction) {
   const wasLeaf = !!(natsInstance && natsInstance.isLeaf)
   const wasServer = !!(natsInstance && !natsInstance.isLeaf)
   const wasHub = !!(natsInstance && natsInstance.isHub)
-  let oldServerRoutesById = null
-  if (wasServer) {
-    oldServerRoutesById = new Map()
-    const servers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction) || []
-    for (const server of servers) {
-      if (server.id === natsInstance.id) {
-        continue
-      }
-      oldServerRoutesById.set(server.id, await _computeClusterRoutesForInstance(server, transaction))
-    }
-  }
-  let k8sCleanup = null
+  let k8sHubPatch = null
   if (natsInstance) {
     await NatsConnectionManager.delete({ sourceNats: natsInstance.id }, transaction)
     await NatsConnectionManager.delete({ destNats: natsInstance.id }, transaction)
     await NatsInstanceManager.delete({ id: natsInstance.id }, transaction)
-    if (oldServerRoutesById) {
-      await _flagClusterRouteRebuilds(oldServerRoutesById, transaction)
+    if (_isKubernetesControlPlane() && wasServer) {
+      k8sHubPatch = await _getControllerManagedClusterRoutes(transaction)
     }
-    if (_isKubernetesControlPlane() && !natsInstance.isLeaf) {
-      k8sCleanup = {
-        desiredControllerRoutes: await _getControllerManagedClusterRoutes(transaction),
-        rollout: true
-      }
-    }
-    if (!natsInstance.isLeaf) {
+    if (wasServer) {
+      await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: natsServerName(fog), fogUuid: fog.uuid }, transaction)
       const remainingServers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
       if (remainingServers && remainingServers.length > 0) {
         const remainingFogUuids = remainingServers.map((s) => s.iofogUuid).filter(Boolean)
@@ -1961,7 +1872,7 @@ async function cleanupNatsForFogDb (fog, transaction) {
     await NatsAuthService.deleteServerSysUserForFog(fog, wasHub, transaction)
   }
 
-  return { k8sCleanup }
+  return { k8sHubPatch }
 }
 
 async function _cleanupNatsForFogPhased (fog, { priority = PRIORITY_INTERACTIVE } = {}) {
@@ -1969,7 +1880,7 @@ async function _cleanupNatsForFogPhased (fog, { priority = PRIORITY_INTERACTIVE 
     (transaction) => cleanupNatsForFogDb(fog, transaction),
     { priority, label: 'nats.cleanupForFog' }
   )
-  await _applyCleanupNatsK8sExternal(result.k8sCleanup)
+  await _applyHubRoutesK8sExternal(result.k8sHubPatch)
 }
 
 async function cleanupNatsForFogPhased (fog) {
@@ -1981,7 +1892,7 @@ async function cleanupNatsForFog (...args) {
   const parentTx = _resolveParentTransaction(args[1], args.length > 1)
   if (parentTx) {
     const result = await cleanupNatsForFogDb(fog, parentTx)
-    _scheduleK8sAfterCommit(parentTx, () => _applyCleanupNatsK8sExternal(result && result.k8sCleanup))
+    _scheduleK8sAfterCommit(parentTx, () => _applyHubRoutesK8sExternal(result && result.k8sHubPatch))
     return result
   }
   // No parent transaction — short tx + post-tx K8s (Plan 19-I-B / R131)
@@ -2270,10 +2181,6 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
         isServerMode,
         transaction
       )
-      if (isServerMode && (reason === 'server-deleted' || reason === 'cluster-routes-changed') && fog.natsMicroserviceUuid) {
-        await MicroserviceManager.update({ uuid: fog.natsMicroserviceUuid }, { rebuild: true }, transaction)
-        await ChangeTrackingService.update(fog.uuid, ChangeTrackingService.events.microserviceList, transaction)
-      }
       if (isHub && fog.natsMicroserviceUuid) {
         const { user: hubSysUser } = await NatsAuthServiceRuntime.ensureSysUserForServer({ isHub: true }, transaction)
         const credsSecretName = hubSysUser.credsSecretName
@@ -2535,8 +2442,8 @@ function scheduleResolverArtifactsReconcile (options = {}) {
   return { scheduled: true }
 }
 
-function scheduleEnsureNatsK8sAfterCommit (transaction, k8sHubPatch, k8sRollout) {
-  _scheduleK8sAfterCommit(transaction, () => _applyEnsureNatsK8sExternal(k8sHubPatch, k8sRollout))
+function scheduleEnsureNatsK8sAfterCommit (transaction, k8sHubPatch) {
+  _scheduleK8sAfterCommit(transaction, () => _applyHubRoutesK8sExternal(k8sHubPatch))
 }
 
 function normalizeJetstreamSize (value, defaultValue) {
@@ -2567,8 +2474,8 @@ module.exports = {
   _ensureConfigMap,
   _repairServerClusterMesh,
   _computeClusterRoutesForInstance,
+  _clientTlsConfig,
   _serverConfigTemplate,
-  _clusterConfigRequiresRebuild,
   _controllerClusterRouteUpdate,
   _replaceOperatorJwtLine,
   _validateAndReturnUpstreamNats,

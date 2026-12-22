@@ -217,7 +217,7 @@ MySQL tiers match PostgreSQL. Hub NATS: set **`GOMEMLIMIT`** to ~80–90% of con
 **Kubernetes operational notes:**
 
 - Probes: liveness `GET /api/v3/live`, readiness `GET /api/v3/status`.
-- Hub NATS Service: `nats-server.{namespace}.svc.cluster.local`; hub Router: `router.{namespace}.svc.cluster.local`.
+- Hub NATS Service: `nats.{namespace}.svc.cluster.local`; hub Router: `router.{namespace}.svc.cluster.local`.
 - Graceful WS drain: `terminationGracePeriodSeconds: 45`, `WS_DRAIN_TIMEOUT_MS=30000`.
 
 ---
