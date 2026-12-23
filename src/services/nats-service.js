@@ -1326,8 +1326,10 @@ async function _ensureNatsMicroservice (fog, mode, transaction) {
 
   fog.natsMicroserviceUuid = microservice.uuid
 
+  // The full /healthz also checks every stream. It fails for the streams of a deleted account until
+  // the server purges them, although the server works.
   const defaultHealthCheck = {
-    test: ['CMD-SHELL', "curl -f http://localhost:8222/healthz | grep -q 'status.*ok' || exit 1"],
+    test: ['CMD-SHELL', "curl -f 'http://localhost:8222/healthz?js-enabled-only=true' | grep -q 'status.*ok' || exit 1"],
     interval: 30,
     timeout: 10,
     startPeriod: 60,
@@ -2472,6 +2474,7 @@ module.exports = {
   normalizeJetstreamSize,
   mergeK8sHubClusterRoutes,
   _ensureConfigMap,
+  _ensureNatsMicroservice,
   _repairServerClusterMesh,
   _computeClusterRoutesForInstance,
   _clientTlsConfig,

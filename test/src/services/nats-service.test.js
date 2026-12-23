@@ -22,6 +22,8 @@ const ApplicationManager = require('../../../src/data/managers/application-manag
 const ChangeTrackingService = require('../../../src/services/change-tracking-service')
 const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
 const NatsReconcileTaskManager = require('../../../src/data/managers/nats-reconcile-task-manager')
+const MicroserviceHealthCheckManager = require('../../../src/data/managers/microservice-healthcheck-manager')
+const MicroservicesService = require('../../../src/services/microservices-service')
 
 describe('NATS Service', () => {
   def('sandbox', () => sinon.createSandbox())
@@ -259,6 +261,40 @@ describe('NATS Service', () => {
         'nats://10.0.0.2:6222',
         'nats://10.0.0.3:6222'
       ])
+    })
+  })
+
+  describe('NATS microservice health check', () => {
+    const transaction = {}
+    const healthUrl = /curl -f 'http:\/\/localhost:8222\/healthz\?js-enabled-only=true'/
+
+    beforeEach(() => {
+      $sandbox.stub(ApplicationManager, 'findOne').resolves({ id: 5, isSystem: true })
+      $sandbox.stub(MicroserviceManager, 'findOne').callsFake(async ({ name }) => name === 'nats' ? { uuid: 'nats-ms', name } : null)
+      $sandbox.stub(MicroserviceManager, 'update').resolves()
+      $sandbox.stub(MicroservicesService, 'injectServiceAccountVolume').resolves({ created: false })
+      $sandbox.stub(MicroservicesService, 'createOrUpdateServiceAccountForMicroservice').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'findOne').resolves(null)
+      $sandbox.stub(MicroserviceHealthCheckManager, 'create').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'update').resolves()
+    })
+
+    it('does not depend on the streams of deleted accounts', async () => {
+      await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      expect(JSON.parse(MicroserviceHealthCheckManager.create.firstCall.args[0].test)[1]).to.match(healthUrl)
+    })
+
+    it('replaces the stored check of an existing server without a rebuild', async () => {
+      MicroserviceHealthCheckManager.findOne.resolves({ id: 1, test: '["CMD-SHELL","curl -f http://localhost:8222/healthz"]' })
+
+      const microservice = await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      const [where, values] = MicroserviceHealthCheckManager.update.firstCall.args
+      expect(where).to.eql({ microserviceUuid: 'nats-ms' })
+      expect(JSON.parse(values.test)[1]).to.match(healthUrl)
+      expect(microservice).to.not.have.property('_volumeMappingCreated')
+      expect(MicroserviceManager.update).to.not.have.been.called
     })
   })
 

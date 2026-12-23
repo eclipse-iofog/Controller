@@ -63,7 +63,7 @@ For one agent, reconcile does this without further input:
 6. Builds the account-JWT bundle the resolver directory needs, and mounts it.
 7. Mounts the TLS secrets and, for a server, the system-user credentials.
 8. For a leaf, creates the upstream leaf connections, the per-account leaf users, and a creds ConfigMap.
-9. Publishes the NATS ports on the microservice and adds a health check against `http://localhost:8222/healthz`.
+9. Publishes the NATS ports on the microservice and adds a health check against `http://localhost:8222/healthz?js-enabled-only=true`. It fails when the server does not accept connections or JetStream is off. It does not check streams, consumers or the JetStream leader. For those, call `/healthz` without the parameter: after an application is deleted, that call can fail for up to an hour, until the server purges the application's streams.
 
 The container is not host-networked. Ports are published on the microservice. It receives `NET_RAW` and a service account.
 
