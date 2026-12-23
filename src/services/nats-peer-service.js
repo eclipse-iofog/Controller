@@ -45,7 +45,8 @@ function peerIdForServerName (serverName) {
 
 /**
  * Reads what is needed to reach the cluster. `serverNames` are the agents that run a NATS
- * server now. Returns null when there is no system account or no server left.
+ * server now. `hasForeignHub` is true when a hub is registered that is not an agent, so the names of
+ * its servers are not in `serverNames`. Returns null when there is no system account or no server left.
  */
 async function _loadClusterAccess (transaction) {
   const systemAccount = await NatsAccountManager.findOne({ isSystem: true }, transaction)
@@ -77,6 +78,7 @@ async function _loadClusterAccess (transaction) {
   const secret = await SecretService.getSecretEndpoint(systemAccount.seedSecretName, transaction)
   return {
     serverNames,
+    hasForeignHub: servers.some((server) => server.isHub && !server.iofogUuid),
     endpoints,
     ca: await NatsCaService.getClientCa(transaction),
     systemAccountSeed: secret.data.seed
@@ -198,20 +200,24 @@ async function _checkHubScaledBelow (servers) {
 }
 
 /**
- * Removes hub pods that a scale-down took away from the JetStream cluster. All names are
+ * Removes servers that are gone for good from the JetStream cluster: hub pods after a scale-down,
+ * and servers of agents that were deleted before Controller removed them itself. All names are
  * checked before the first removal. Repeating a call is safe.
  */
 async function removeHubPeers (body) {
   await Validator.validate(body, Validator.schemas.natsHubPeersRemove)
-  if (!isKubernetesControlPlane()) {
-    throw new Errors.ForbiddenError('NATS hub peers can only be removed on a Kubernetes control plane')
-  }
   const { servers } = body
-  await _checkHubScaledBelow(servers)
+  const hubPods = isKubernetesControlPlane() ? servers.filter((name) => hubPodOrdinal(name) !== null) : []
+  if (hubPods.length > 0) {
+    await _checkHubScaledBelow(hubPods)
+  }
 
   const access = await _readClusterAccess()
   if (!access) {
     throw new Errors.ServiceUnavailableError('NATS_UNREACHABLE', 'No NATS hub is registered')
+  }
+  if (access.hasForeignHub && !isKubernetesControlPlane()) {
+    throw new Errors.ConflictError("The NATS hub is not an agent of this Controller, so its servers can't be told from removed ones")
   }
   const agentNames = servers.filter((name) => access.serverNames.has(name))
   if (agentNames.length > 0) {
@@ -220,6 +226,10 @@ async function removeHubPeers (body) {
 
   return _withClusterConnection(access, async (connection) => {
     const cluster = await _readCluster(connection)
+    if (!cluster.clustered && hubPods.length < servers.length) {
+      // The last server keeps the old members on disk and counts them again in its next cluster.
+      throw new Errors.ConflictError('The last NATS server runs without a cluster. Repeat the call when a second server has joined')
+    }
     if (cluster.clustered && !cluster.peers) {
       throw new Errors.ServiceUnavailableError('NATS_NO_LEADER', 'The NATS cluster has no JetStream leader')
     }
@@ -238,7 +248,7 @@ async function removeHubPeers (body) {
       result[removed ? 'removed' : 'notMembers'].push(name)
     }
     if (result.removed.length > 0) {
-      logger.info(`Removed JetStream peers of the NATS hub: ${result.removed.join(', ')}`)
+      logger.info(`Removed JetStream peers: ${result.removed.join(', ')}`)
     }
     return result
   })

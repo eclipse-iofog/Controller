@@ -360,7 +360,6 @@ async function generateCertificate ({
   hosts,
   expiration = 5 * 365 * 24 * 60 * 60 * 1000,
   ca,
-  isRenewal = false,
   updateExisting = false,
   transaction
 }) {
@@ -371,7 +370,6 @@ async function generateCertificate ({
       hosts,
       expiration,
       ca,
-      isRenewal,
       updateExisting,
       transaction
     })
@@ -387,7 +385,6 @@ async function _generateCertificateBody ({
   hosts,
   expiration,
   ca,
-  isRenewal,
   updateExisting,
   transaction
 }) {
@@ -536,18 +533,6 @@ async function _generateCertificateBody ({
       data: secretData
     }, transaction)
   } else {
-    if (isRenewal) {
-      // For renewals, delete the existing secret first
-      try {
-        await SecretService.deleteSecretEndpoint(name, transaction)
-      } catch (error) {
-        // If the secret doesn't exist, that's okay, just continue
-        if (error.name !== 'NotFoundError') {
-          throw error
-        }
-      }
-    }
-
     // Create new secret with certificate data
     await SecretService.createSecretEndpoint(secret, transaction)
   }

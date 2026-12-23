@@ -10,6 +10,7 @@ const { generateSelfSignedCA, storeCA, generateCertificate } = require('../utils
 const config = require('../config')
 const Constants = require('../helpers/constants')
 const forge = require('node-forge')
+const { X509Certificate } = require('crypto')
 const logger = require('../logger')
 
 // Helper function to check Kubernetes environment
@@ -526,155 +527,106 @@ async function deleteCertificateEndpoint (name, transaction) {
   return {}
 }
 
-// Phase 3: Renewal Implementation
+function _readX509 (secret) {
+  try {
+    return new X509Certificate(Buffer.from(secret.data['tls.crt'], 'base64'))
+  } catch (error) {
+    throw new Errors.ValidationError(`Secret ${secret.name} has no readable certificate`)
+  }
+}
+
+/** The DNS names and IP addresses of a certificate, as a host list. */
+function _hostsOf (x509) {
+  const hosts = (x509.subjectAltName || '').split(', ')
+    .map((entry) => /^(?:DNS|IP Address):(.+)$/.exec(entry))
+    .filter(Boolean)
+    .map((match) => match[1])
+  return [...new Set(hosts)].join(',') || null
+}
+
+/**
+ * The CA that signs the renewed certificate, or null for a self-signed one. The record can lack the
+ * link to the CA, after a renewal by an earlier release for example. The signature then tells the CA.
+ */
+async function _findSigningCA (name, certRecord, x509, transaction) {
+  if (certRecord && certRecord.signedById) {
+    const signingCA = await CertificateManager.findOne({ id: certRecord.signedById }, transaction)
+    if (!signingCA || !signingCA.isCA) {
+      throw new Errors.NotFoundError(`Signing CA for certificate ${name} not found or is not a valid CA`)
+    }
+    return signingCA
+  }
+
+  if (x509.verify(x509.publicKey)) {
+    return null
+  }
+  for (const ca of await CertificateManager.findAllCAs(transaction)) {
+    const caSecret = await SecretManager.getSecret(ca.name, transaction)
+    if (caSecret && caSecret.data['tls.crt'] && x509.verify(_readX509(caSecret).publicKey)) {
+      return ca
+    }
+  }
+  throw new Errors.ValidationError(`Certificate ${name} can't be renewed: the CA that signed it is not registered`)
+}
+
+/**
+ * Issues the certificate again under the same name. The secret is updated in place, so the volume
+ * mounts that use it and their links to agents stay, and those agents fetch the new content.
+ */
 async function renewCertificateEndpoint (name, transaction) {
   try {
-    // First check if certificate exists in database
     const certRecord = await CertificateManager.findCertificateByName(name, transaction)
-    let isNewRecord = false
-
-    // If no certificate record but secret exists, we'll create a new record
-    if (!certRecord) {
-      try {
-        const secret = await SecretManager.findOne({ name, type: 'tls' }, transaction)
-        if (secret) {
-          isNewRecord = true
-          // console.log(`Certificate record not found for ${name}, but secret exists. Will create new record.`)
-        } else {
-          throw new Errors.NotFoundError(`Certificate with name ${name} not found`)
-        }
-      } catch (error) {
-        if (error instanceof Errors.NotFoundError) {
-          throw error
-        }
-        throw new Errors.NotFoundError(`Certificate with name ${name} not found: ${error.message}`)
-      }
+    const secret = await SecretManager.getSecret(name, transaction)
+    if (!secret || secret.type !== 'tls') {
+      throw new Errors.NotFoundError(`Certificate with name ${name} not found`)
     }
 
-    // Delete existing secret (if any) - we'll create a new one
-    try {
-      await SecretService.deleteSecretEndpoint(name, transaction)
-    } catch (error) {
-      // Ignore NotFoundError
-      if (!(error instanceof Errors.NotFoundError)) {
-        throw error
-      }
+    const current = _readX509(secret)
+    if (current.ca) {
+      throw new Errors.ValidationError(`${name} is a CA. Only certificates can be renewed`)
     }
 
-    // Prepare renewal data
-    const renewalData = {
+    const signingCA = await _findSigningCA(name, certRecord, current, transaction)
+    if (signingCA && signingCA.isExpired()) {
+      throw new Errors.ValidationError(`CA ${signingCA.name} is expired and cannot be used to renew certificates`)
+    }
+
+    const hosts = certRecord ? certRecord.hosts : _hostsOf(current)
+    const generated = await generateCertificate({
       name,
       subject: certRecord ? certRecord.subject : name,
-      hosts: certRecord ? certRecord.hosts : null,
-      isRenewal: true
+      hosts,
+      ca: signingCA ? { type: 'direct', secretName: signingCA.name } : { type: 'self-signed' },
+      updateExisting: true,
+      transaction
+    })
+
+    const certDetails = parseCertificate(generated.cert)
+    const renewed = {
+      subject: certDetails.subject,
+      isCA: false,
+      signedById: signingCA ? signingCA.id : null,
+      validFrom: certDetails.validFrom,
+      validTo: certDetails.validTo,
+      serialNumber: certDetails.serialNumber,
+      secretId: secret.id
     }
-
-    // Handle signing CA if this certificate was signed by a CA
-    if (certRecord && certRecord.signedById) {
-      const signingCA = await CertificateManager.findOne({ id: certRecord.signedById }, transaction)
-
-      if (!signingCA || !signingCA.isCA) {
-        throw new Errors.NotFoundError(`Signing CA for certificate ${name} not found or is not a valid CA`)
-      }
-
-      if (signingCA.isExpired()) {
-        throw new Errors.ValidationError(`CA ${signingCA.name} is expired and cannot be used to renew certificates. Please renew the CA first.`)
-      }
-
-      renewalData.ca = {
-        type: 'direct',
-        secretName: signingCA.name
-      }
+    if (certRecord) {
+      await CertificateManager.updateCertificate(certRecord.id, renewed, transaction)
     } else {
-      // Self-signed renewal
-      renewalData.ca = {
-        type: 'self-signed'
-      }
-    }
-
-    // Generate new certificate
-    await generateCertificate({ ...renewalData, transaction })
-
-    // Get the newly created secret
-    const secretModel = await SecretManager.findOne({ name }, transaction)
-
-    if (!secretModel) {
-      throw new Errors.NotFoundError(`Failed to find renewed certificate secret: ${name}`)
-    }
-
-    // Current date and expiration date
-    const nowDate = new Date()
-    const expiryDate = new Date()
-    expiryDate.setMonth(expiryDate.getMonth() + (certRecord && certRecord.isCA ? 36 : 12))
-
-    // Use Sequelize transaction for both operations
-    if (isNewRecord) {
-      // Create new certificate record
-      await CertificateManager.create({
-        name,
-        subject: renewalData.subject,
-        hosts: renewalData.hosts,
-        isCA: renewalData.ca.type === 'self-signed',
-        validFrom: nowDate,
-        validTo: expiryDate,
-        serialNumber: `renewed-${Date.now()}`,
-        secretId: secretModel.id
-      }, transaction)
-    } else {
-      // Update the existing certificate record
-      await CertificateManager.update(
-        { id: certRecord.id },
-        {
-          validFrom: nowDate,
-          validTo: expiryDate,
-          secretId: secretModel.id
-        },
-        transaction
-      )
-    }
-
-    // Get the updated certificate record
-    const updatedCert = await CertificateManager.findCertificateByName(name, transaction)
-
-    if (!updatedCert) {
-      // If certificate record still doesn't exist, try to create it again with all fields
-      await CertificateManager.create({
-        name,
-        subject: renewalData.subject,
-        hosts: renewalData.hosts,
-        isCA: renewalData.ca.type === 'self-signed',
-        validFrom: nowDate,
-        validTo: expiryDate,
-        serialNumber: `renewed-${Date.now()}`,
-        secretId: secretModel.id
-      }, transaction)
-
-      // Try to get it again
-      const newCert = await CertificateManager.findCertificateByName(name, transaction)
-      if (!newCert) {
-        throw new Error(`Failed to retrieve or create certificate record for ${name}`)
-      }
-
-      return {
-        name: newCert.name,
-        subject: newCert.subject,
-        hosts: newCert.hosts,
-        valid_from: newCert.validFrom,
-        valid_to: newCert.validTo,
-        renewed: true
-      }
+      await CertificateManager.create({ name, hosts, ...renewed }, transaction)
     }
 
     return {
-      name: updatedCert.name,
-      subject: updatedCert.subject,
-      hosts: updatedCert.hosts,
-      valid_from: updatedCert.validFrom,
-      valid_to: updatedCert.validTo,
+      name,
+      subject: renewed.subject,
+      hosts,
+      valid_from: renewed.validFrom,
+      valid_to: renewed.validTo,
       renewed: true
     }
   } catch (error) {
-    console.error(`Certificate renewal error: ${error.message}`)
+    logger.error(`Certificate renewal failed for ${name}: ${error.message}`)
     throw error
   }
 }

@@ -22,6 +22,8 @@ const ApplicationManager = require('../../../src/data/managers/application-manag
 const ChangeTrackingService = require('../../../src/services/change-tracking-service')
 const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
 const NatsReconcileTaskManager = require('../../../src/data/managers/nats-reconcile-task-manager')
+const MicroserviceHealthCheckManager = require('../../../src/data/managers/microservice-healthcheck-manager')
+const MicroservicesService = require('../../../src/services/microservices-service')
 
 describe('NATS Service', () => {
   def('sandbox', () => sinon.createSandbox())
@@ -259,6 +261,40 @@ describe('NATS Service', () => {
         'nats://10.0.0.2:6222',
         'nats://10.0.0.3:6222'
       ])
+    })
+  })
+
+  describe('NATS microservice health check', () => {
+    const transaction = {}
+    const healthUrl = /curl -f 'http:\/\/localhost:8222\/healthz\?js-enabled-only=true'/
+
+    beforeEach(() => {
+      $sandbox.stub(ApplicationManager, 'findOne').resolves({ id: 5, isSystem: true })
+      $sandbox.stub(MicroserviceManager, 'findOne').callsFake(async ({ name }) => name === 'nats' ? { uuid: 'nats-ms', name } : null)
+      $sandbox.stub(MicroserviceManager, 'update').resolves()
+      $sandbox.stub(MicroservicesService, 'injectServiceAccountVolume').resolves({ created: false })
+      $sandbox.stub(MicroservicesService, 'createOrUpdateServiceAccountForMicroservice').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'findOne').resolves(null)
+      $sandbox.stub(MicroserviceHealthCheckManager, 'create').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'update').resolves()
+    })
+
+    it('does not depend on the streams of deleted accounts', async () => {
+      await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      expect(JSON.parse(MicroserviceHealthCheckManager.create.firstCall.args[0].test)[1]).to.match(healthUrl)
+    })
+
+    it('replaces the stored check of an existing server without a rebuild', async () => {
+      MicroserviceHealthCheckManager.findOne.resolves({ id: 1, test: '["CMD-SHELL","curl -f http://localhost:8222/healthz"]' })
+
+      const microservice = await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      const [where, values] = MicroserviceHealthCheckManager.update.firstCall.args
+      expect(where).to.eql({ microserviceUuid: 'nats-ms' })
+      expect(JSON.parse(values.test)[1]).to.match(healthUrl)
+      expect(microservice).to.not.have.property('_volumeMappingCreated')
+      expect(MicroserviceManager.update).to.not.have.been.called
     })
   })
 
@@ -1286,6 +1322,53 @@ describe('NATS Service', () => {
       expect(rendered).to.not.include('remotes:')
       expect(rendered).to.not.include('tls://')
       expect(NatsAuthService.ensureAccountForApplication).to.not.have.been.called
+    })
+
+    describe('cluster advertise', () => {
+      function renderServer (hosts) {
+        NatsConnectionManager.findAllWithNats.resolves([{ dest: { id: 2, isLeaf: false, host: '10.0.0.2', clusterPort: 6222 } }])
+        return NatsService._renderAndPersistNatsConfig(
+          { uuid: 'fog-1', name: 'edge-1', natsMicroserviceUuid: 'ms-1', ...hosts },
+          { id: 1, isLeaf: false, serverPort: 4222, leafPort: 7422, clusterPort: 6333, mqttPort: 8883, httpPort: 8222 },
+          'nats-server-edge-1',
+          'nats-mqtt-edge-1',
+          'nats-server-conf-edge-1',
+          'server.conf',
+          '',
+          false,
+          true,
+          transaction
+        )
+      }
+
+      for (const [hosts, expected] of [
+        [{ host: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: 'edge-1.example.com', ipAddress: '10.0.0.10' }, 'edge-1.example.com:6333'],
+        [{ ipAddress: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: '2001:db8::1' }, '[2001:db8::1]:6333'],
+        [{ host: '[2001:db8::1]' }, '[2001:db8::1]:6333']
+      ]) {
+        it(`tells other servers ${expected} for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.match(/cluster: \{[^{]*\n {2}advertise: "/)
+          expect(rendered).to.include(`  advertise: "${expected}"\n`)
+        })
+      }
+
+      for (const hosts of [{}, { host: '0.0.0.0' }, { host: 'edge-1:80' }, { host: 'edge"1' }]) {
+        it(`leaves the line out for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.include('cluster: {')
+          expect(rendered).to.not.include('advertise: "')
+          expect(rendered).to.not.include('$NATS_CLUSTER_ADVERTISE')
+        })
+      }
+
+      it('is not part of a leaf config', async () => {
+        const rendered = await renderLeaf()
+        expect(rendered).to.not.include('advertise: "')
+        expect(rendered).to.not.include('cluster: {')
+      })
     })
 
     it('writes a changed leaf config without rebuilding the container', async () => {

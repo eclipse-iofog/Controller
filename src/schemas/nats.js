@@ -25,7 +25,7 @@ const natsHubPeersRemove = {
       type: 'array',
       minItems: 1,
       uniqueItems: true,
-      items: { type: 'string', pattern: '^nats-(0|[1-9][0-9]*)$', maxLength: 63 }
+      items: { type: 'string', minLength: 1, maxLength: 255 }
     }
   },
   required: ['servers'],

@@ -52,7 +52,7 @@ POST /api/v3/certificates/{name}/renew
 Authorization: Bearer <admin-token>
 ```
 
-Renewal creates a new key pair and keeps the same signing CA. If that CA has expired, renew the CA first.
+Renewal creates a new key pair and keeps the same signing CA, the volume mounts of the certificate and their links to nodes. The new certificate is valid for five years. Renewal fails if that CA has expired. A CA itself can't be renewed with this call.
 
 To list certificates that expire within a number of days (30 by default):
 
@@ -61,7 +61,7 @@ GET /api/v3/certificates/expiring?days=30
 Authorization: Bearer <admin-token>
 ```
 
-After you renew a certificate that running microservices mount, make sure Edgelet reloads it. Change the node's host, or wait until the next change flag reaches the node.
+Controller tells every node that mounts the certificate to fetch the new files. The router and NATS load them without a restart. Restart any other microservice that reads its certificate only at startup.
 
 The full certificate API is in [the OpenAPI specification](swagger.yaml), under `/api/v3/certificates`.
 
