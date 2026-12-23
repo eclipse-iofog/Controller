@@ -120,6 +120,7 @@ jetstream: {
 
 cluster: {
   port: 6222
+  advertise: "<agent host>:6222"
   routes: ["nats://<each other server host>:6222"]
   tls: { verify: true, handshake_first: true, ca/cert/key from nats-server-<name> }
 }

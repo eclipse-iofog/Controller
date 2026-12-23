@@ -1,6 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
+const net = require('net')
 const AppHelper = require('../helpers/app-helper')
 const { isTest } = AppHelper
 const Errors = require('../helpers/errors')
@@ -867,6 +868,19 @@ function _clientTlsConfig (server) {
   return requiresClientTls(server) ? readTemplate('client-tls.conf') : ''
 }
 
+/**
+ * The address that the other servers use for a route to this one. Without it they use the source
+ * address they see, which behind a load balancer or NAT belongs to another machine.
+ */
+function _clusterAdvertiseLine (host, port) {
+  const address = String(host || '').trim().replace(/^\[(.*)\]$/, '$1')
+  const isIPv6 = net.isIPv6(address)
+  if (address === '0.0.0.0' || address === '::' || !(isIPv6 || /^[\w.-]+$/.test(address))) {
+    return ''
+  }
+  return `advertise: "${isIPv6 ? `[${address}]` : address}:${port}"`
+}
+
 function _resolveParentTransaction (maybeTransaction, explicitlyPassed) {
   if (explicitlyPassed && isSequelizeTransaction(maybeTransaction)) {
     return maybeTransaction
@@ -955,7 +969,7 @@ async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCer
   const jetstreamDomain = isHub || isServerMode
     ? (process.env.CONTROLLER_NAMESPACE || config.get('app.namespace'))
     : fog.name
-  const leafAdvertiseHose = fog.host || fog.ipAddress || fog.ipAddressExternal
+  const advertiseHost = fog.host || fog.ipAddress || fog.ipAddressExternal
   const jsMaxMemory = _normalizeJetstreamSize(natsInstance.jsMemoryStoreSize, DEFAULT_JS_MEMORY_STORE_SIZE)
   const jsMaxFile = _normalizeJetstreamSize(natsInstance.jsStorageSize, DEFAULT_JS_STORAGE_SIZE)
   const variables = {
@@ -971,7 +985,8 @@ async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCer
     JETSTREAM_PREV_KEY: _escapeConfString(jetstreamKey.prevKey || ''),
     NATS_SERVER_PORT: natsInstance.serverPort,
     NATS_LEAF_PORT: natsInstance.leafPort,
-    NATS_LEAF_ADVERTISE: leafAdvertiseHose,
+    NATS_LEAF_ADVERTISE: advertiseHost,
+    NATS_CLUSTER_ADVERTISE: _clusterAdvertiseLine(advertiseHost, natsInstance.clusterPort),
     NATS_CLUSTER_PORT: natsInstance.clusterPort,
     NATS_MQTT_PORT: natsInstance.mqttPort,
     NATS_HTTP_PORT: natsInstance.httpPort,

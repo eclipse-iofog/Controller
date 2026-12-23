@@ -1324,6 +1324,53 @@ describe('NATS Service', () => {
       expect(NatsAuthService.ensureAccountForApplication).to.not.have.been.called
     })
 
+    describe('cluster advertise', () => {
+      function renderServer (hosts) {
+        NatsConnectionManager.findAllWithNats.resolves([{ dest: { id: 2, isLeaf: false, host: '10.0.0.2', clusterPort: 6222 } }])
+        return NatsService._renderAndPersistNatsConfig(
+          { uuid: 'fog-1', name: 'edge-1', natsMicroserviceUuid: 'ms-1', ...hosts },
+          { id: 1, isLeaf: false, serverPort: 4222, leafPort: 7422, clusterPort: 6333, mqttPort: 8883, httpPort: 8222 },
+          'nats-server-edge-1',
+          'nats-mqtt-edge-1',
+          'nats-server-conf-edge-1',
+          'server.conf',
+          '',
+          false,
+          true,
+          transaction
+        )
+      }
+
+      for (const [hosts, expected] of [
+        [{ host: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: 'edge-1.example.com', ipAddress: '10.0.0.10' }, 'edge-1.example.com:6333'],
+        [{ ipAddress: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: '2001:db8::1' }, '[2001:db8::1]:6333'],
+        [{ host: '[2001:db8::1]' }, '[2001:db8::1]:6333']
+      ]) {
+        it(`tells other servers ${expected} for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.match(/cluster: \{[^{]*\n {2}advertise: "/)
+          expect(rendered).to.include(`  advertise: "${expected}"\n`)
+        })
+      }
+
+      for (const hosts of [{}, { host: '0.0.0.0' }, { host: 'edge-1:80' }, { host: 'edge"1' }]) {
+        it(`leaves the line out for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.include('cluster: {')
+          expect(rendered).to.not.include('advertise: "')
+          expect(rendered).to.not.include('$NATS_CLUSTER_ADVERTISE')
+        })
+      }
+
+      it('is not part of a leaf config', async () => {
+        const rendered = await renderLeaf()
+        expect(rendered).to.not.include('advertise: "')
+        expect(rendered).to.not.include('cluster: {')
+      })
+    })
+
     it('writes a changed leaf config without rebuilding the container', async () => {
       ConfigMapManager.getConfigMap.resolves({ data: { 'server.conf': 'port: 1\n' } })
 
