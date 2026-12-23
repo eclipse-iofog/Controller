@@ -118,15 +118,45 @@ describe('NATS peer service', () => {
       expect(claims.nats.sub.allow).to.eql(['_INBOX.>'])
     })
 
-    for (const servers of [[], ['edge-1'], ['nats-01'], ['nats-3', 'nats-3']]) {
+    for (const servers of [[], [''], ['nats-3', 'nats-3']]) {
       it(`rejects ${JSON.stringify(servers)}`, () => {
         return expect(NatsPeerService.removeHubPeers({ servers })).to.be.rejectedWith(Errors.ValidationError)
       })
     }
 
-    it('is refused when the control plane is not Kubernetes', () => {
+    for (const controlPlane of ['kubernetes', 'remote']) {
+      it(`removes the server of a deleted agent on a ${controlPlane} control plane`, async () => {
+        process.env.CONTROL_PLANE = controlPlane
+        stubServers([controlPlane === 'remote' ? { ...agent('hub-agent'), isHub: true } : hub, agent('edge-1')])
+        cluster.peers.set('edge-1', true)
+        cluster.peers.set('old-agent', false)
+
+        const result = await NatsPeerService.removeHubPeers({ servers: ['old-agent'] })
+
+        expect(result).to.eql({ removed: ['old-agent'], notMembers: [] })
+        expect(K8sClient.getStatefulSet).to.not.have.been.called
+      })
+    }
+
+    it('refuses every name when the hub is neither an agent nor on this Kubernetes cluster', async () => {
       process.env.CONTROL_PLANE = 'remote'
-      return expect(NatsPeerService.removeHubPeers({ servers: ['nats-3'] })).to.be.rejectedWith(Errors.ForbiddenError)
+      await expect(NatsPeerService.removeHubPeers({ servers: ['nats-3'] })).to.be.rejectedWith(Errors.ConflictError, /not an agent/)
+      expect(NatsPeerService._connect).to.not.have.been.called
+    })
+
+    it('refuses an agent that runs a server, also while it is offline', async () => {
+      stubServers([hub, agent('edge-1')])
+      cluster.peers.set('edge-1', false)
+      cluster.peers.set('old-agent', false)
+
+      await expect(NatsPeerService.removeHubPeers({ servers: ['old-agent', 'edge-1'] })).to.be.rejectedWith(Errors.ConflictError, /edge-1/)
+
+      expect(cluster.peers.has('old-agent')).to.equal(true)
+    })
+
+    it('does not report a deleted agent as gone while the last server runs without a cluster', () => {
+      cluster = { standalone: true, running: ['nats-0'], peers: new Map() }
+      return expect(NatsPeerService.removeHubPeers({ servers: ['old-agent'] })).to.be.rejectedWith(Errors.ConflictError, /without a cluster/)
     })
 
     it('refuses a pod within the replica count and removes nothing', async () => {

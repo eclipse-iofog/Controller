@@ -157,6 +157,17 @@ When an agent with a server is deleted, or changes to `leaf` or `none`, Controll
 
 If deleted agents took the majority away, JetStream has no leader and refuses the removal. Controller then lowers the majority so the remaining servers can elect a leader. It does this only when every server that stays answers, so every missing server is one you deleted. A stream that had most of its replicas on the deleted servers can stay unavailable.
 
+Servers of agents that were deleted before v3.9.7 are not removed by themselves. `nats server report jetstream` with a system user shows them as offline members. After a restart of the cluster it can show only a peer ID in place of the name. Remove such a server by the name of its old agent:
+
+```http
+POST /api/v3/nats/hub/peers/remove
+Authorization: Bearer <admin-token>
+
+{ "servers": ["old-agent"] }
+```
+
+Controller refuses the name of an agent that runs a NATS server now, a hub pod within the replica count, and any server that is online. Without Kubernetes, it refuses the call when the hub is not one of its agents. A name in `notMembers` was not a member, so check its spelling. The call needs a JetStream leader and returns 503 without one. In that case, create an agent with the old name and `natsMode: server`, wait until its `platformStatus` is `Ready`, then delete it. Do this for every old agent that is still counted. Controller then treats them as deleted agents, as described above.
+
 When one server is left, it runs without a cluster. Streams with one replica on that server keep working. NATS doesn't load streams with two or more replicas there. Set `num_replicas` to 1 on those streams before you remove the second-to-last server.
 
 ---

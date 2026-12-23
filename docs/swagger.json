@@ -12960,8 +12960,8 @@
         "tags": [
           "NATS"
         ],
-        "summary": "Removes scaled-down NATS hub pods from the JetStream cluster",
-        "description": "Kubernetes control plane only. All names are checked before the first removal. Repeating a call is safe.",
+        "summary": "Removes NATS servers that are gone for good from the JetStream cluster",
+        "description": "Takes the names of hub pods after a scale-down on Kubernetes, and of agents whose NATS server is gone but still counted. All names are checked before the first removal. Repeating a call is safe.",
         "operationId": "removeNatsHubPeers",
         "security": [
           {
@@ -12996,10 +12996,10 @@
             "description": "Not Authorized"
           },
           "403": {
-            "description": "Forbidden (missing permission, or the control plane is not Kubernetes)"
+            "description": "Forbidden (missing permission)"
           },
           "409": {
-            "description": "Conflict (a server is within the replica count of the StatefulSet, still online, or an agent uses its name). Nothing was removed."
+            "description": "Conflict (a server is within the replica count of the StatefulSet, is still online, or belongs to an agent that runs a NATS server, the last server runs without a cluster, or the hub is neither on Kubernetes nor an agent). Nothing was removed."
           },
           "503": {
             "description": "The hub can't be reached, has no JetStream leader, or is changing another member. Some peers may already be removed. Retry later. Without a majority of the peers online, there is no leader and a retry doesn't help."
@@ -17544,12 +17544,12 @@
             "uniqueItems": true,
             "items": {
               "type": "string",
-              "maxLength": 63,
-              "pattern": "^nats-(0|[1-9][0-9]*)$"
+              "minLength": 1,
+              "maxLength": 255
             },
             "example": [
               "nats-3",
-              "nats-4"
+              "old-agent"
             ]
           }
         }
