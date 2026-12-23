@@ -177,6 +177,7 @@ initialize().then(() => {
     routes.forEach(registerRoute)
   }
 
+  const DEACTIVATE_TIMEOUT_MS = 5000
   const jobs = []
 
   const setupJobs = function (file) {
@@ -186,9 +187,29 @@ initialize().then(() => {
     })
   }
 
+  // Another Controller takes over at its next check when this one is marked inactive. A database that
+  // does not answer must not hold up the shutdown.
+  async function deactivateController () {
+    const { deactivateCurrentController } = require('./services/cluster-controller-service')
+    let timer
+    try {
+      await Promise.race([
+        deactivateCurrentController(),
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('timed out')), DEACTIVATE_TIMEOUT_MS)
+        })
+      ])
+    } catch (error) {
+      logger.warn(`Failed to mark this Controller inactive during shutdown: ${error.message}`)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   function registerServers (api, consoleServer) {
     process.once('SIGTERM', async function () {
       console.log('SIGTERM received. Shutting down.')
+      const deactivated = deactivateController()
       try {
         const wsServer = WebSocketServer.getInstance()
         await wsServer.drain()
@@ -199,6 +220,7 @@ initialize().then(() => {
       console.log('API Server closed.')
       await new Promise((resolve) => { consoleServer.close(resolve) })
       console.log('Console Server closed.')
+      await deactivated
       process.exit(0)
     })
   }

@@ -3,11 +3,8 @@
 const fs = require('fs')
 const path = require('path')
 const Sequelize = require('sequelize')
-const lget = require('lodash/get')
-const constants = require('../constants')
 const basename = path.basename(__filename)
 const db = {}
-const config = require('../../config')
 const logger = require('../../logger')
 
 const databaseProvider = require('../providers/database-factory')
@@ -32,25 +29,6 @@ const initializeModels = (sequelize) => {
 
   db.sequelize = sequelize
   db.Sequelize = Sequelize
-}
-
-const configureImage = async (db, name, architectures, images) => {
-  const isNats = name === constants.NATS_CATALOG_NAME
-  const catalogItem = await db.CatalogItem.findOne({
-    where: isNats ? { name } : { name, isPublic: false }
-  })
-  if (!catalogItem) {
-    logger.warn(`Catalog item not found for ${name}, skipping image configuration`)
-    return
-  }
-  for (const architecture of architectures) {
-    if (architecture.id === 0) {
-      // Skip auto detect type
-      continue
-    }
-    const image = lget(images, architecture.id, '')
-    await db.CatalogItemImage.update({ containerImage: image }, { where: { archId: architecture.id, catalogItemId: catalogItem.id } })
-  }
 }
 
 db.initDB = async (isStart) => {
@@ -85,12 +63,6 @@ db.initDB = async (isStart) => {
       logger.warn(`Failed to initialize RBAC cache version: ${error.message}. Continuing...`)
     }
 
-    // Configure system images
-    const architectures = await db.Architecture.findAll({})
-    await configureImage(db, constants.ROUTER_CATALOG_NAME, architectures, config.get('systemImages.router', {}))
-    await configureImage(db, constants.DEBUG_CATALOG_NAME, architectures, config.get('systemImages.debug', {}))
-    await configureImage(db, constants.NATS_CATALOG_NAME, architectures, config.get('systemImages.nats', {}))
-
     // Initialize controller UUID
     try {
       const ClusterControllerService = require('../../services/cluster-controller-service')
@@ -102,6 +74,18 @@ db.initDB = async (isStart) => {
       logger.info('Controller UUID initialized')
     } catch (error) {
       logger.warn(`Failed to initialize controller UUID: ${error.message}. Continuing...`)
+    }
+
+    // Configure system images (needs the controller UUID); the heartbeat job repeats this
+    try {
+      const { syncSystemImages } = require('../../services/system-image-service')
+      const { runInTransaction } = require('../../helpers/transaction-runner')
+      await runInTransaction(
+        (transaction) => syncSystemImages(transaction),
+        { label: 'init-system-images' }
+      )
+    } catch (error) {
+      logger.warn(`Failed to configure system images: ${error.message}. Continuing...`)
     }
 
     const { initDbMetrics } = require('../../helpers/db-metrics')

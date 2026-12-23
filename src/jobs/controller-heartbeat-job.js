@@ -1,4 +1,5 @@
 const ClusterControllerService = require('../services/cluster-controller-service')
+const SystemImageService = require('../services/system-image-service')
 const Config = require('../config')
 const logger = require('../logger')
 const { runInTransaction, PRIORITY_BACKGROUND } = require('../helpers/transaction-runner')
@@ -11,6 +12,12 @@ async function run () {
     await updateControllerHeartbeat()
   } catch (error) {
     logger.error('Error during controller heartbeat update:', error)
+  }
+
+  try {
+    await syncSystemImages()
+  } catch (error) {
+    logger.error(`Failed to update the system images: ${error.message}`)
   } finally {
     setTimeout(run, scheduleTime)
   }
@@ -34,6 +41,13 @@ async function updateControllerHeartbeat () {
     logger.error(`Failed to update controller heartbeat: ${error.message}`)
     throw error
   }
+}
+
+async function syncSystemImages () {
+  await runInTransaction(
+    (transaction) => SystemImageService.syncSystemImages(transaction),
+    { priority: PRIORITY_BACKGROUND, label: 'system-images-sync' }
+  )
 }
 
 module.exports = {

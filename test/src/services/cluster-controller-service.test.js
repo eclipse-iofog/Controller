@@ -56,4 +56,57 @@ describe('Cluster Controller Service', () => {
       expect(result.map((row) => row.uuid)).to.deep.equal(['active-uuid', 'inactive-uuid'])
     })
   })
+
+  describe('longest-running controller', () => {
+    const transaction = {}
+    const secondsAgo = (seconds) => new Date(Date.now() - seconds * 1000)
+    const controller = (uuid, startedAgo, heartbeatAgo) => ({
+      uuid, createdAt: secondsAgo(startedAgo), lastHeartbeat: secondsAgo(heartbeatAgo), isActive: true
+    })
+
+    beforeEach(async () => {
+      $sandbox.stub(ClusterControllerManager, 'findOne').resolves({ uuid: 'own' })
+      $sandbox.stub(ClusterControllerManager, 'update').resolves()
+      $sandbox.stub(ClusterControllerManager, 'findAll')
+      await ClusterControllerService.initializeControllerUuid(transaction)
+      ClusterControllerManager.update.resetHistory()
+    })
+
+    const isLongestRunning = (...controllers) => {
+      ClusterControllerManager.findAll.resolves(controllers)
+      return ClusterControllerService.isLongestRunningController(transaction)
+    }
+
+    it('is this controller when it runs alone', async () => {
+      expect(await isLongestRunning(controller('own', 10, 0))).to.equal(true)
+    })
+
+    it('is this controller when the others started later', async () => {
+      expect(await isLongestRunning(controller('new', 10, 0), controller('own', 600, 20))).to.equal(true)
+    })
+
+    it('is another controller that started earlier and missed fewer than three heartbeats', async () => {
+      expect(await isLongestRunning(controller('own', 10, 0), controller('old', 600, 80))).to.equal(false)
+    })
+
+    it('is this controller when the earlier one missed three heartbeats', async () => {
+      expect(await isLongestRunning(controller('own', 10, 0), controller('old', 600, 100))).to.equal(true)
+    })
+
+    it('is one controller only when two started at the same time', async () => {
+      const createdAt = secondsAgo(10)
+      const own = { ...controller('own', 10, 0), createdAt }
+
+      expect(await isLongestRunning({ ...controller('a', 10, 0), createdAt }, own)).to.equal(false)
+      expect(await isLongestRunning({ ...controller('z', 10, 0), createdAt }, own)).to.equal(true)
+    })
+
+    it('is not this controller once it shuts down, and a late heartbeat does not bring it back', async () => {
+      await ClusterControllerService.deactivateCurrentController(transaction)
+      await ClusterControllerService.updateHeartbeat('own', transaction)
+
+      expect(ClusterControllerManager.update).to.have.been.calledOnceWith({ uuid: 'own' }, { isActive: false }, transaction)
+      expect(await isLongestRunning(controller('own', 600, 0))).to.equal(false)
+    })
+  })
 })
