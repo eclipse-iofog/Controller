@@ -87,7 +87,7 @@ The default port is `4222`. If the agent has no local NATS and no hub exists, en
 
 ### Connect with TLS
 
-The hub and system agents require TLS on the client port. Give your NATS client the CA file at `NATS_CA_PATH` together with the credentials file. It is there on every agent, also where the server doesn't use TLS.
+The hub and system agents require TLS on the client port. The CA file at `NATS_CA_PATH` is there on every agent, also where the server doesn't use TLS.
 
 | Server | Client port |
 |---|---|
@@ -95,6 +95,8 @@ The hub and system agents require TLS on the client port. Give your NATS client 
 | Any other agent | Plain text only |
 
 - A `tls://` URL accepts only a TLS connection. A `nats://` URL switches to TLS when the server requires it.
+- Don't pass the CA to the NATS client as a TLS option if the microservice can also run on an agent without TLS. The Go and JavaScript clients then insist on TLS and fail with `secure connection not available` or `server does not support 'tls'`.
+- To use the same image on every agent, let the runtime trust the CA and set no TLS option in the client. For Node.js, set `NODE_EXTRA_CA_CERTS` to `/etc/nats/ca/ca.crt`. For Go on Linux, set `SSL_CERT_FILE` to the same path. `SSL_CERT_FILE` replaces the system CA file, so if the program also calls public HTTPS services, point it to a file that holds both.
 - When the URL or the CA of a microservice changes, Controller rebuilds its container, because a container reads these variables only when it starts.
 
 The agent then pulls the microservice spec (`microserviceList` or `microserviceConfig`) and the linked volume mount. The workload connects with the file at `NATS_CREDS_PATH`. It does not receive the account seed or the operator seed.
