@@ -5,6 +5,7 @@ const ioFogManager = require('../../../src/data/managers/iofog-manager')
 const ioFogService = require('../../../src/services/iofog-service')
 const RouterManager = require('../../../src/data/managers/router-manager')
 const RouterConnectionManager = require('../../../src/data/managers/router-connection-manager')
+const CatalogService = require('../../../src/services/catalog-service')
 const RouterService = require('../../../src/services/router-service')
 const NatsService = require('../../../src/services/nats-service')
 const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
@@ -1071,6 +1072,37 @@ describe('ioFog Service', () => {
     it('queues reboot change tracking', async () => {
       await $subject
       expect(ChangeTrackingService.update).to.have.been.calledWith(uuid, ChangeTrackingService.events.reboot, transaction)
+    })
+  })
+
+  describe('._deleteFogRouter()', () => {
+    const deleted = { id: 2, iofogUuid: 'deletedUuid' }
+    const defaultRouter = { id: 1, iofogUuid: 'defaultUuid', isDefault: true }
+    const downstream = { id: 3, iofogUuid: 'downstreamUuid' }
+
+    beforeEach(() => {
+      $sandbox.stub(RouterManager, 'findOne').callsFake(async ({ isDefault }) => isDefault ? defaultRouter : deleted)
+      $sandbox.stub(RouterManager, 'delete').resolves()
+      $sandbox.stub(RouterConnectionManager, 'findAllWithRouters').resolves([
+        { id: 10, source: downstream, dest: deleted },
+        { id: 11, source: defaultRouter, dest: deleted },
+        { id: 12, source: deleted, dest: deleted }
+      ])
+      $sandbox.stub(RouterConnectionManager, 'delete').resolves()
+      $sandbox.stub(RouterConnectionManager, 'create').resolves()
+      $sandbox.stub(RouterService, 'updateConfig').resolves()
+      $sandbox.stub(ChangeTrackingService, 'update').resolves()
+      $sandbox.stub(ioFogManager, 'findAll').resolves([])
+      $sandbox.stub(CatalogService, 'getRouterCatalogItem').resolves({ id: 1 })
+      $sandbox.stub(MicroserviceManager, 'delete').resolves()
+    })
+
+    it('connects downstream routers to the default router, but never the default router to itself', async () => {
+      await ioFogService._deleteFogRouter({ uuid: 'deletedUuid' }, transaction)
+
+      expect(RouterConnectionManager.create).to.have.been.calledOnceWith({ sourceRouter: downstream.id, destRouter: defaultRouter.id }, transaction)
+      expect(RouterConnectionManager.delete).to.have.callCount(3)
+      expect(RouterService.updateConfig.args.map(([id]) => id)).to.eql([downstream.id, defaultRouter.id])
     })
   })
 })

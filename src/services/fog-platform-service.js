@@ -378,7 +378,8 @@ async function reconcileFogPlatform (fogUuid, prep, transaction) {
       upstreamRoutersIofogUuid,
       fog.isSystem,
       defaultRouter,
-      transaction
+      transaction,
+      fogUuid
     )
 
     const host = spec.host || (router ? router.host : null)

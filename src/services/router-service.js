@@ -36,7 +36,13 @@ function _sslProfileCertPath (profileName, filename) {
   return `${SSL_PROFILE_PATH}/${profileName}/${filename}`
 }
 
-async function validateAndReturnUpstreamRouters (upstreamRouterIds, isSystemFog, defaultRouter, transaction) {
+/**
+ * Resolve the upstream routers of an agent. The agent's own router (fogUuid) is left out instead of
+ * refused: agents that got a connection to themselves report it, and clients send that list back.
+ */
+async function validateAndReturnUpstreamRouters (upstreamRouterIds, isSystemFog, defaultRouter, transaction, fogUuid) {
+  const isOwnRouter = (router) => fogUuid != null && router.iofogUuid === fogUuid
+
   if (!upstreamRouterIds) {
     if (!defaultRouter) {
       // System fog will be created without default router already existing
@@ -65,7 +71,7 @@ async function validateAndReturnUpstreamRouters (upstreamRouterIds, isSystemFog,
       }
     }
 
-    return combinedRouters
+    return combinedRouters.filter((router) => !isOwnRouter(router))
   }
 
   const upstreamRouters = []
@@ -80,6 +86,9 @@ async function validateAndReturnUpstreamRouters (upstreamRouterIds, isSystemFog,
     }
     if (!upstreamRouter) {
       throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_ROUTER, upstreamRouterId))
+    }
+    if (isOwnRouter(upstreamRouter)) {
+      continue
     }
     if (upstreamRouter.isEdge) {
       throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_UPSTREAM_ROUTER, upstreamRouterId))
@@ -139,7 +148,7 @@ async function updateRouter (oldRouter, newRouterData, upstreamRouters, containe
     // Moving from internal to edge mode
     // If there are downstream routers, return error
     const downstreamRouterConnections = await RouterConnectionManager.findAll({ destRouter: oldRouter.id }, transaction)
-    if (downstreamRouterConnections && downstreamRouterConnections.length) {
+    if ((downstreamRouterConnections || []).some((connection) => connection.sourceRouter !== oldRouter.id)) {
       throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.EDGE_ROUTER_HAS_DOWNSTREAM, oldRouter.id))
     }
     // Removing any possible connecting port

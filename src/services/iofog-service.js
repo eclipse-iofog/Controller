@@ -684,9 +684,9 @@ async function _deleteFogRouter (fogData, transaction) {
       // Delete router connection
       await RouterConnectionManager.delete({ id: connection.id }, transaction)
       // Update config for downstream routers
-      if (connection.dest.id === routerId) {
+      if (connection.dest.id === routerId && router.id !== routerId) {
         // in order to keep downstream routers in the network, we connect them to default router
-        if (defaultRouter) {
+        if (defaultRouter && router.id !== defaultRouter.id) {
           await RouterConnectionManager.create({ sourceRouter: router.id, destRouter: defaultRouter.id }, transaction)
         }
 

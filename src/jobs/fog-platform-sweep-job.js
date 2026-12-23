@@ -7,6 +7,7 @@ const ServicePlatformReconcileTaskManager = require('../data/managers/service-pl
 const FogManager = require('../data/managers/iofog-manager')
 const ServiceManager = require('../data/managers/service-manager')
 const RouterManager = require('../data/managers/router-manager')
+const RouterConnectionManager = require('../data/managers/router-connection-manager')
 const NatsInstanceManager = require('../data/managers/nats-instance-manager')
 const TransactionDecorator = require('../decorators/transaction-decorator')
 const { runInTransaction, PRIORITY_BACKGROUND } = require('../helpers/transaction-runner')
@@ -288,6 +289,15 @@ async function hasModeMismatch (fogUuid, parsedSpec, transaction) {
   return false
 }
 
+/** Earlier releases could connect the router of a system agent to itself. A reconcile removes the connection. */
+async function hasSelfUpstreamRouter (fogUuid, transaction) {
+  const router = await RouterManager.findOne({ iofogUuid: fogUuid }, transaction)
+  if (!router) {
+    return false
+  }
+  return !!(await RouterConnectionManager.findOne({ sourceRouter: router.id, destRouter: router.id }, transaction))
+}
+
 async function hasMissingServiceBridges (fogUuid, parsedSpec, transaction) {
   if (parsedSpec.spec.routerMode === 'none') {
     return false
@@ -406,6 +416,10 @@ async function shouldEnqueueFogSweepInternal (fogUuid, transaction) {
   }
 
   if (await hasModeMismatch(fogUuid, parsedSpec, transaction)) {
+    return !(await hasActiveFogTask(fogUuid, transaction))
+  }
+
+  if (await hasSelfUpstreamRouter(fogUuid, transaction)) {
     return !(await hasActiveFogTask(fogUuid, transaction))
   }
 
