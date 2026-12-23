@@ -1,4 +1,5 @@
 const os = require('os')
+const config = require('../config')
 const AppHelper = require('../helpers/app-helper')
 const ErrorMessages = require('../helpers/error-messages')
 const Errors = require('../helpers/errors')
@@ -9,6 +10,12 @@ const Validator = require('../schemas')
 
 // Store current controller UUID in module scope
 let currentControllerUuid = null
+
+// Set on shutdown, so that a late heartbeat does not mark this controller active again
+let isStopping = false
+
+// A controller that misses this many heartbeats no longer counts as running
+const MISSED_HEARTBEATS_LIMIT = 3
 
 async function initializeControllerUuid (transaction) {
   try {
@@ -53,6 +60,7 @@ async function initializeControllerUuid (transaction) {
 
     // Store UUID in module scope
     currentControllerUuid = uuid
+    isStopping = false
 
     return uuid
   } catch (error) {
@@ -75,6 +83,10 @@ async function updateHeartbeat (uuid, transaction) {
     return
   }
 
+  if (isStopping) {
+    return
+  }
+
   await ClusterControllerManager.update(
     { uuid },
     {
@@ -83,6 +95,35 @@ async function updateHeartbeat (uuid, transaction) {
     },
     transaction
   )
+}
+
+/**
+ * True when no other running controller started before this one.
+ */
+async function isLongestRunningController (transaction) {
+  if (!currentControllerUuid || isStopping) {
+    return false
+  }
+
+  const maxHeartbeatAge = config.get('settings.controllerHeartbeatInterval', 30) * 1000 * MISSED_HEARTBEATS_LIMIT
+  const oldestHeartbeat = Date.now() - maxHeartbeatAge
+  const controllers = await ClusterControllerManager.findAll({ isActive: true }, transaction)
+  const running = controllers
+    .filter(({ uuid, lastHeartbeat }) => uuid === currentControllerUuid || new Date(lastHeartbeat).getTime() >= oldestHeartbeat)
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || (a.uuid < b.uuid ? -1 : 1))
+  return running.length > 0 && running[0].uuid === currentControllerUuid
+}
+
+/**
+ * Mark this controller inactive on shutdown, so that another one takes over without waiting for missed heartbeats.
+ */
+async function deactivateCurrentController (transaction) {
+  if (!currentControllerUuid) {
+    return
+  }
+
+  isStopping = true
+  await ClusterControllerManager.update({ uuid: currentControllerUuid }, { isActive: false }, transaction)
 }
 
 async function listClusterControllers (includeInactive, transaction) {
@@ -150,6 +191,8 @@ module.exports = {
   initializeControllerUuid: TransactionDecorator.generateTransaction(initializeControllerUuid),
   getCurrentControllerUuid,
   updateHeartbeat: TransactionDecorator.generateTransaction(updateHeartbeat),
+  isLongestRunningController: TransactionDecorator.generateTransaction(isLongestRunningController),
+  deactivateCurrentController: TransactionDecorator.generateTransaction(deactivateCurrentController),
   listClusterControllers: TransactionDecorator.generateTransaction(listClusterControllers),
   getClusterController: TransactionDecorator.generateTransaction(getClusterController),
   updateClusterController: TransactionDecorator.generateTransaction(updateClusterController),
