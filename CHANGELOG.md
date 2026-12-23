@@ -26,6 +26,7 @@
 
 - **NATS leaf credentials** — Controller now revokes a leaf user when its agent stops bridging the user's application account: the application leaves the agent, the leaf loses its upstream, the agent becomes a NATS server, its NATS instance is removed, or the agent is deleted. The user's public key goes into the account JWT's revocations, and Controller deletes the user and its creds secret. Before, these users stayed valid. The servers get the updated account JWT on the next NATS reconcile.
 - **Kubernetes NATS hub bundle** — Controller now replaces the whole data map of the `iofog-nats-jwt-bundle` ConfigMap. It used one JSON patch `replace` operation per key, which the API server rejects for a key the ConfigMap does not have yet, so new application accounts did not reach the hub, and keys of deleted accounts were never removed.
+- **Container image build** — the `Dockerfile` installs `shadow-utils` with `-y`. Without it, the build waited for a confirmation and never finished.
 - **Configuration docs** — `docs/controller-config.md` and the `config.yaml` comments now show the real defaults: `vault.basePath` is `iofog/$namespace/secrets` and `otel.serviceName` is `iofog-controller`. They said `pot/$namespace/secrets` and `pot-controller`. The external OIDC examples use the client ID `controller`, the value the Controller falls back to. Behaviour is unchanged.
 
 ## [v3.9.6]
