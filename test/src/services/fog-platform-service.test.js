@@ -325,7 +325,8 @@ describe('Fog platform service', () => {
           [Constants.DEFAULT_ROUTER_NAME],
           false,
           sinon.match({ id: 1, isDefault: true }),
-          transaction
+          transaction,
+          fogUuid
         )
       })
 

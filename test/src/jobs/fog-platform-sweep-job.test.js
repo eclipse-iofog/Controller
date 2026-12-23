@@ -9,6 +9,7 @@ const ServicePlatformReconcileTaskManager = require('../../../src/data/managers/
 const FogManager = require('../../../src/data/managers/iofog-manager')
 const ServiceManager = require('../../../src/data/managers/service-manager')
 const RouterManager = require('../../../src/data/managers/router-manager')
+const RouterConnectionManager = require('../../../src/data/managers/router-connection-manager')
 const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
 const IofogService = require('../../../src/services/iofog-service')
 const MicroservicesService = require('../../../src/services/microservices-service')
@@ -180,6 +181,29 @@ describe('fog-platform-sweep-job', () => {
       const shouldEnqueue = await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)
 
       expect(shouldEnqueue).to.equal(true)
+    })
+  })
+
+  describe('shouldEnqueueFogSweep() for a router that connects to itself', () => {
+    beforeEach(() => {
+      $sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves({
+        fogUuid: 'fog-1', generation: 1, spec: { routerMode: 'interior', natsMode: 'none' }
+      })
+      $sandbox.stub(FogPlatformStatusManager, 'getParsedStatus').resolves({ phase: 'Ready', observedGeneration: 1 })
+      $sandbox.stub(FogPlatformReconcileTaskManager, 'getEntity').returns({ findOne: $sandbox.stub().resolves(null) })
+      $sandbox.stub(RouterManager, 'findOne').resolves({ id: 7, isEdge: false })
+      $sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
+      $sandbox.stub(FogManager, 'findOneWithTags').resolves({ uuid: 'fog-1', tags: [] })
+      $sandbox.stub(MicroservicesService, 'hasMissingNatsCaForFog').resolves(false)
+      $sandbox.stub(RouterConnectionManager, 'findOne').resolves(null)
+    })
+
+    it('reconciles the agent until the connection is gone', async () => {
+      RouterConnectionManager.findOne.withArgs({ sourceRouter: 7, destRouter: 7 }, transaction).resolves({ id: 1 })
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(true)
+
+      RouterConnectionManager.findOne.withArgs({ sourceRouter: 7, destRouter: 7 }, transaction).resolves(null)
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(false)
     })
   })
 

@@ -162,7 +162,7 @@ The connector host is the upstream router's `host`. The connector name is the up
 }
 ```
 
-If you leave `upstreamRouters` empty, the set is the default router plus each system agent's router, with duplicates removed. A system agent that is created before any default router exists starts with no upstreams. Later agents attach to it.
+If you leave `upstreamRouters` empty, the set is the default router plus each system agent's router, with duplicates removed. A system agent that is created before any default router exists starts with no upstreams. Later agents attach to it. An agent's own router is never one of its upstreams. If an update names it in `upstreamRouters`, Controller leaves it out.
 
 Changing `upstreamRouters` adds and removes connectors and rewrites the router config. The agent is flagged for a config update. Changing a listener port also republishes the microservice ports and rebuilds the container.
 
