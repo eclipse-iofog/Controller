@@ -497,6 +497,9 @@ function _validateImageArch (microserviceData, fog, images) {
 }
 
 async function _findFog (microserviceData, isCLI, transaction) {
+  if (!microserviceData.iofogUuid && !microserviceData.agentName) {
+    return null
+  }
   const fogConditions = {}
   if (microserviceData.iofogUuid) {
     fogConditions.uuid = microserviceData.iofogUuid
@@ -1312,9 +1315,6 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
       }
 
   const newFog = await _findFog(microserviceData, isCLI, transaction) || {}
-  // validate extraHosts
-  const extraHosts = microserviceData.extraHosts ? await _validateExtraHosts(microserviceData, newFog.uuid, transaction) : null
-
   const config = _validateMicroserviceConfig(microserviceData.config)
 
   const annotations = _validateMicroserviceAnnotations(microserviceData.annotations)
@@ -1361,6 +1361,10 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
   if (!microservice) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_MICROSERVICE_UUID, microserviceUuid))
   }
+  // validate extraHosts
+  const extraHosts = microserviceData.extraHosts
+    ? await _validateExtraHosts(microserviceData, newFog.uuid || microservice.iofogUuid, transaction)
+    : null
   if (microservice.isController) {
     microserviceDataUpdate.schedule = 0
   }
@@ -1614,9 +1618,6 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
       }
 
   const newFog = await _findFog(microserviceData, isCLI, transaction) || {}
-  // validate extraHosts
-  const extraHosts = microserviceData.extraHosts ? await _validateExtraHosts(microserviceData, newFog.uuid, transaction) : null
-
   const config = _validateMicroserviceConfig(microserviceData.config)
 
   const annotations = _validateMicroserviceAnnotations(microserviceData.annotations)
@@ -1665,6 +1666,10 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
   if (!microservice) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_MICROSERVICE_UUID, microserviceUuid))
   }
+  // validate extraHosts
+  const extraHosts = microserviceData.extraHosts
+    ? await _validateExtraHosts(microserviceData, newFog.uuid || microservice.iofogUuid, transaction)
+    : null
   const application = await ApplicationManager.findOne({ id: microservice.applicationId }, transaction)
   if (microserviceDataUpdate.natsAccess === true && (!application || !application.natsAccess)) {
     throw new Errors.ValidationError('Microservice natsAccess requires application natsAccess=true')
