@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **Error responses** — a response with status 500 contains `name` and `message`, as the other error responses do. The `stack` field is gone; Controller writes the stack trace to its log.
 - **NATS server URL** — a microservice on an agent without its own NATS server gets a `tls://` URL for the hub in `NATS_SERVER_URL`. The URL of a local server stays `nats://`.
 - **NATS relay for exec and log sessions** — Controller connects to the hub over TLS only. On Kubernetes it uses the `nats` Service in place of `nats-server`, so the `nats` Service must expose port 4222 with TLS.
 - **NATS route changes** — Controller no longer restarts the `nats` StatefulSet or rebuilds NATS containers when cluster routes change. The NATS image must reload `server.conf` itself, so upgrade it with this release.

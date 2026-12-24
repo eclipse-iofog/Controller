@@ -55,18 +55,17 @@ function handleErrors (f, successCode, errorsCodes) {
           return false
         })
       }
-      code = code || 500
+      if (!code) {
+        code = constants.HTTP_CODE_INTERNAL_ERROR
+        logger.error({ msg: 'Unexpected error', stack: errorObj.stack })
+      }
 
       responseObject = {
         code,
         body: {
           name: errorObj.name,
-          message: errorObj.message,
-          stack: errorObj.stack
+          message: errorObj.message
         }
-      }
-      if (code !== 500) {
-        delete responseObject.body.stack
       }
     }
 
