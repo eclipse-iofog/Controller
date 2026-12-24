@@ -75,6 +75,19 @@ spec:
     })
   })
 
+  describe('.parseSecretFile()', () => {
+    const secretYaml = (extra = '') => `kind: Secret\nmetadata:\n  name: app-secret\ntype: Opaque\ndata:\n  key: value\n${extra}`
+    const expected = { name: 'app-secret', type: 'Opaque', data: { key: 'value' } }
+
+    it('parses a new Secret without a spec', async () => {
+      expect(await YamlParserService.parseSecretFile(secretYaml())).to.eql(expected)
+    })
+
+    it('still parses a new Secret that repeats the type in a spec', async () => {
+      expect(await YamlParserService.parseSecretFile(secretYaml('spec:\n  type: Opaque\n'))).to.eql(expected)
+    })
+  })
+
   describe('.parseMicroserviceFile()', () => {
     it('parses microservice natsConfig', async () => {
       const yaml = `
