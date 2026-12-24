@@ -532,6 +532,16 @@ async function _findFog (microserviceData, isCLI, transaction) {
   return FogManager.findOne(fogConditions, transaction)
 }
 
+/** Returns the agent an update names, or an empty object when it names none. */
+async function _findFogForUpdate (microserviceData, isCLI, transaction) {
+  const fog = await _findFog(microserviceData, isCLI, transaction)
+  const agent = microserviceData.iofogUuid || microserviceData.agentName
+  if (!fog && agent) {
+    throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_IOFOG_UUID, agent))
+  }
+  return fog || {}
+}
+
 function _parseFogAvailableRuntimes (fog) {
   if (!fog || fog.availableRuntimes == null || fog.availableRuntimes === '') {
     return []
@@ -920,7 +930,7 @@ function _identityOverlayFromRequest (request, existing = null) {
   }
   if (request.iofogUuid !== undefined) {
     overlay.iofogUuid = request.iofogUuid
-  } else if (existing?.iofogUuid) {
+  } else if (existing?.iofogUuid && !request.agentName) {
     overlay.iofogUuid = existing.iofogUuid
   }
   if (request.agentName !== undefined) {
@@ -1339,7 +1349,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
         uuid: microserviceUuid
       }
 
-  const newFog = await _findFog(microserviceData, isCLI, transaction) || {}
+  const newFog = await _findFogForUpdate(microserviceData, isCLI, transaction)
   const config = _validateMicroserviceConfig(microserviceData.config)
 
   const annotations = _validateMicroserviceAnnotations(microserviceData.annotations)
@@ -1628,7 +1638,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
         uuid: microserviceUuid
       }
 
-  const newFog = await _findFog(microserviceData, isCLI, transaction) || {}
+  const newFog = await _findFogForUpdate(microserviceData, isCLI, transaction)
   const config = _validateMicroserviceConfig(microserviceData.config)
 
   const annotations = _validateMicroserviceAnnotations(microserviceData.annotations)
