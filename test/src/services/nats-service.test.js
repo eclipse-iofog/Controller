@@ -1609,7 +1609,7 @@ describe('NATS Service', () => {
       $sandbox.stub(ConfigMapService, 'createConfigMapEndpoint').resolves({ name: 'iofog-nats-jwt-bundle' })
       $sandbox.stub(k8sClient, 'getConfigMap').callsFake(async () => {
         callOrder.push('k8s-get')
-        return null
+        return { data: {} }
       })
       $sandbox.stub(k8sClient, 'replaceConfigMapData').callsFake(async () => {
         callOrder.push('k8s-patch')

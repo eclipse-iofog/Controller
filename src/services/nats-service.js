@@ -389,8 +389,12 @@ async function _buildJwtBundle (fog, forLeaf = false, transaction) {
 }
 
 async function _buildHubJwtBundle (transaction) {
-  const jwtBundle = {}
   await NatsAuthService.ensureSystemAccount(transaction)
+  return _readHubJwtBundle(transaction)
+}
+
+async function _readHubJwtBundle (transaction) {
+  const jwtBundle = {}
   const systemAccount = await NatsAccountManager.findOne({ isSystem: true }, transaction)
   if (systemAccount) {
     jwtBundle[`${systemAccount.publicKey}.jwt`] = systemAccount.jwt
@@ -793,7 +797,10 @@ async function _patchK8sHubConfigMapClusterRoutesExternal (desiredControllerRout
 
 async function _patchK8sJwtBundleExternal (fullServerJwtBundle) {
   const existing = await K8sClient.getConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, { ignoreNotFound: true })
-  const existingData = existing && existing.data ? existing.data : null
+  if (!existing) {
+    return
+  }
+  const existingData = existing.data || null
   const bundle = { ...fullServerJwtBundle }
   const leaving = _accountKeysLeavingBundle(existingData, bundle)
   if (leaving.length > 0) {
@@ -809,6 +816,24 @@ async function _patchK8sJwtBundleExternal (fullServerJwtBundle) {
   const unchanged = existingData && _configMapDataHash(existingData) === newHash
   if (!unchanged) {
     await K8sClient.replaceConfigMapData(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, bundle, { ignoreNotFound: true })
+  }
+}
+
+/**
+ * Writes the hub bundle again when its ConfigMap lacks accounts, for example because it was
+ * created after the accounts were.
+ */
+async function repairK8sHubJwtBundle () {
+  if (!_isKubernetesControlPlane() || !config.getBoolean('nats.enabled', false)) {
+    return
+  }
+  const jwtBundle = await runInTransaction(async (transaction) => {
+    // The hub has no accounts before its bootstrap creates the system account
+    const systemAccount = await NatsAccountManager.findOne({ isSystem: true }, transaction)
+    return systemAccount ? _readHubJwtBundle(transaction) : null
+  }, { priority: PRIORITY_BACKGROUND, label: 'nats.repairK8sHubJwtBundle' })
+  if (jwtBundle) {
+    await _patchK8sJwtBundleExternal(jwtBundle)
   }
 }
 
@@ -2477,6 +2502,8 @@ module.exports = {
   ensureNatsForFogDbMutation,
   scheduleEnsureNatsK8sAfterCommit,
   reconcileResolverArtifacts,
+  buildHubJwtBundle: _buildHubJwtBundle,
+  repairK8sHubJwtBundle,
   scheduleResolverArtifactsReconcile,
   enqueueReconcileTask: TransactionDecorator.generateTransaction(enqueueReconcileTask),
   claimNextTask,

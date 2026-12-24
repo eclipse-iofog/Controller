@@ -277,7 +277,7 @@ ConfigMap `iofog-nats-config`, key `server.conf`, is rewritten on every NATS rec
 | `mqtt.tls` | `/etc/nats/certs/nats-mqtt-server` |
 | `resolver` | `type: full`, `dir: /home/runner/nats/jwt`, interval `2m` |
 
-JWT bundle ConfigMap `iofog-nats-jwt-bundle` starts as one key `<systemAccountPublicKey>.jwt`. The operator creates it if missing and does not replace an existing ConfigMap. Controller fills the rest of the keys afterward.
+The operator creates the JWT bundle ConfigMap `iofog-nats-jwt-bundle` if it is missing and does not replace an existing one. `GET /api/v3/nats/bootstrap` returns its full data in `jwtBundle`: the system account, every application with `natsAccess`, the controller relay account and the active delete claims. NATS needs all accounts when it starts, or it does not load the streams of the missing ones. An operator that does not read `jwtBundle` creates the ConfigMap with only the key `<systemAccountPublicKey>.jwt`. Controller writes the ConfigMap after each account change, and compares it with the database once a minute.
 
 | Env | Value |
 |---|---|

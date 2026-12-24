@@ -7,6 +7,7 @@ const ApplicationManager = require('../../../src/data/managers/application-manag
 const NatsAccountManager = require('../../../src/data/managers/nats-account-manager')
 const NatsUserManager = require('../../../src/data/managers/nats-user-manager')
 const SecretService = require('../../../src/services/secret-service')
+const NatsService = require('../../../src/services/nats-service')
 
 describe('NatsApiService', () => {
   def('sandbox', () => sinon.createSandbox())
@@ -20,6 +21,41 @@ describe('NatsApiService', () => {
   ].join('\n')
 
   afterEach(() => $sandbox.restore())
+
+  describe('getBootstrap()', () => {
+    let previousControlPlane
+
+    beforeEach(() => {
+      previousControlPlane = process.env.CONTROL_PLANE
+      process.env.CONTROL_PLANE = 'kubernetes'
+    })
+
+    afterEach(() => {
+      if (previousControlPlane === undefined) {
+        delete process.env.CONTROL_PLANE
+      } else {
+        process.env.CONTROL_PLANE = previousControlPlane
+      }
+    })
+
+    it('returns the full account bundle of the hub', async () => {
+      const jwtBundle = { 'ASYS.jwt': 'sys.jwt', 'AAPP.jwt': 'app.jwt' }
+      $sandbox.stub(NatsAuthService, 'ensureOperator').resolves({ jwt: 'op.jwt', publicKey: 'OP', seedSecretName: 'seed' })
+      $sandbox.stub(NatsAuthService, 'ensureSysUserForServer').resolves({
+        account: { jwt: 'sys.jwt', publicKey: 'ASYS' },
+        user: { credsSecretName: 'creds' }
+      })
+      $sandbox.stub(SecretService, 'getSecretEndpoint').callsFake(async (name) => ({
+        data: name === 'seed' ? { seed: 'test-seed' } : { 'admin-hub.creds': sampleCredsText }
+      }))
+      $sandbox.stub(NatsService, 'buildHubJwtBundle').withArgs(transaction).resolves(jwtBundle)
+
+      const result = await NatsApiService.getBootstrap(transaction)
+
+      expect(result.systemAccountPublicKey).to.equal('ASYS')
+      expect(result.jwtBundle).to.eql(jwtBundle)
+    })
+  })
 
   describe('getUserCreds()', () => {
     it('returns creds for platform controller NATS account', async () => {

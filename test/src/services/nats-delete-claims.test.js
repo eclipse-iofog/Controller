@@ -2,6 +2,7 @@ const { expect } = require('chai')
 const sinon = require('sinon')
 const { createOperator, createAccount, fromPublic } = require('@nats-io/nkeys')
 
+const config = require('../../../src/config')
 const NatsAccountManager = require('../../../src/data/managers/nats-account-manager')
 const NatsAccountDeleteClaimManager = require('../../../src/data/managers/nats-account-delete-claim-manager')
 const NatsOperatorManager = require('../../../src/data/managers/nats-operator-manager')
@@ -254,6 +255,91 @@ describe('NATS account delete claims', () => {
       const [name, data] = replace.firstCall.args
       expect(name).to.equal('iofog-nats-jwt-bundle')
       expect(Object.keys(data).sort()).to.deep.equal(['ANEW.jwt', 'ASYS.jwt', `${staleKey}.delete-claim`].sort())
+    })
+
+    context('when Controller checks the ConfigMap', () => {
+      let previousControlPlane
+
+      beforeEach(() => {
+        previousControlPlane = process.env.CONTROL_PLANE
+        process.env.CONTROL_PLANE = 'kubernetes'
+        $sandbox.stub(config, 'getBoolean').withArgs('nats.enabled').returns(true)
+        $sandbox.stub(ApplicationManager, 'findAll').resolves([{ id: 7, natsAccess: true }])
+        $sandbox.stub(NatsAccountManager, 'findAll').resolves([])
+        $sandbox.stub(NatsAccountManager, 'findOne').callsFake(async (where) => {
+          if (where.isSystem) return { publicKey: 'ASYS', jwt: 'sys.jwt' }
+          return where.applicationId === 7 ? { publicKey: 'AAPP', jwt: 'app.jwt' } : null
+        })
+        $sandbox.stub(k8sClient, 'replaceConfigMapData').resolves({})
+      })
+
+      afterEach(() => {
+        if (previousControlPlane === undefined) {
+          delete process.env.CONTROL_PLANE
+        } else {
+          process.env.CONTROL_PLANE = previousControlPlane
+        }
+      })
+
+      it('adds the application accounts to a bundle with only the system account', async () => {
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves({ data: { 'ASYS.jwt': 'sys.jwt' } })
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.replaceConfigMapData).to.have.been.calledOnceWith('iofog-nats-jwt-bundle', {
+          'ASYS.jwt': 'sys.jwt',
+          'AAPP.jwt': 'app.jwt'
+        })
+      })
+
+      it('leaves a complete bundle alone', async () => {
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves({ data: { 'AAPP.jwt': 'app.jwt', 'ASYS.jwt': 'sys.jwt' } })
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.replaceConfigMapData).to.not.have.been.called
+      })
+
+      it('does nothing when the ConfigMap does not exist yet', async () => {
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves(null)
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.replaceConfigMapData).to.not.have.been.called
+      })
+
+      it('does not read Kubernetes before the hub has a system account', async () => {
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        NatsAccountManager.findOne.resolves(null)
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves(null)
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.getConfigMap).to.not.have.been.called
+      })
+
+      it('does nothing when NATS is off', async () => {
+        config.getBoolean.withArgs('nats.enabled').returns(false)
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves(null)
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.getConfigMap).to.not.have.been.called
+      })
+
+      it('does nothing outside Kubernetes', async () => {
+        process.env.CONTROL_PLANE = 'remote'
+        const NatsServiceFresh = loadNatsServiceWithTxStub()
+        $sandbox.stub(k8sClient, 'getConfigMap').resolves(null)
+
+        await NatsServiceFresh.repairK8sHubJwtBundle()
+
+        expect(k8sClient.getConfigMap).to.not.have.been.called
+      })
     })
 
     it('does not patch an unchanged bundle', async () => {
