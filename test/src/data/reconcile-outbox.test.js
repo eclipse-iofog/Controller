@@ -42,6 +42,7 @@ describe('reconcile-outbox', () => {
 
     ReconcileOutbox = defineReconcileOutbox(sequelize, Sequelize.DataTypes)
     await ReconcileOutbox.sync()
+    sandbox.stub(FogManager, 'findOne').resolves({ uuid: 'fog' })
 
     const models = require('../../../src/data/models')
     models.ReconcileOutbox = ReconcileOutbox
@@ -199,6 +200,63 @@ describe('reconcile-outbox', () => {
     const row = await ReconcileOutbox.findOne({ where: { idempotencyKey: 'fp:fog-e:delete:null' } })
     expect(row.processedAt).to.be.null
     expect(row.lastError).to.equal('enqueue failed')
+  })
+
+  it('drops a row whose agent no longer exists', async () => {
+    await runInTransaction((transaction) => ReconcileOutboxManager.enqueueFogPlatform({
+      fogUuid: 'fog-gone',
+      reason: 'spec-changed',
+      specGeneration: 2
+    }, transaction))
+    FogManager.findOne.resolves(null)
+    const enqueueStub = sandbox.stub(FogPlatformReconcileTaskManager, 'enqueueFogPlatformReconcileTask')
+
+    expect(await drainOnce()).to.eql({ processed: 1, failed: 0 })
+    expect(enqueueStub).to.not.have.been.called
+    expect(await drainOnce()).to.eql({ processed: 0, failed: 0 })
+  })
+
+  async function expectOnlyFailedRowUndone () {
+    await sequelize.query('CREATE TABLE written (fog VARCHAR(36))')
+    await runInTransaction(async (transaction) => {
+      for (const fogUuid of ['fog-1', 'fog-2', 'fog-3']) {
+        await ReconcileOutboxManager.enqueueFogPlatform({ fogUuid, reason: 'delete' }, transaction)
+      }
+    })
+    sandbox.stub(FogPlatformReconcileTaskManager, 'enqueueFogPlatformReconcileTask').callsFake(async ({ fogUuid }, transaction) => {
+      await sequelize.query('INSERT INTO written (fog) VALUES (:fogUuid)', { replacements: { fogUuid }, transaction })
+      if (fogUuid === 'fog-2') {
+        await sequelize.query('INSERT INTO missing_table (fog) VALUES (1)', { transaction })
+      }
+    })
+
+    expect(await drainOnce()).to.eql({ processed: 2, failed: 1 })
+    const written = await sequelize.query('SELECT fog FROM written ORDER BY fog', { type: sequelize.QueryTypes.SELECT })
+    expect(written.map((row) => row.fog)).to.eql(['fog-1', 'fog-3'])
+    const pending = await ReconcileOutbox.findAll({ where: { processedAt: null } })
+    expect(pending).to.have.length(1)
+    expect(pending[0].lastError).to.include('missing_table')
+  }
+
+  it('undoes only the writes of a failed row and drains the others', expectOnlyFailedRowUndone)
+
+  it('does the same on mysql/postgres (integration)', async function () {
+    const url = process.env.RECONCILE_CLAIM_HA_URL
+    if (!url) {
+      this.skip()
+    }
+    await sequelize.close()
+    const dialect = process.env.RECONCILE_CLAIM_HA_DIALECT || 'postgres'
+    process.env.DB_PROVIDER = dialect
+    sequelize = new Sequelize(url, { dialect, logging: false })
+    ReconcileOutbox = defineReconcileOutbox(sequelize, Sequelize.DataTypes)
+    await ReconcileOutbox.sync({ force: true })
+    await sequelize.query('DROP TABLE IF EXISTS written')
+    const models = require('../../../src/data/models')
+    models.ReconcileOutbox = ReconcileOutbox
+    models.sequelize = sequelize
+    sandbox.stub(databaseProvider, 'sequelize').value(sequelize)
+    await expectOnlyFailedRowUndone()
   })
 
   it('drains agent_propagation row and marks processed when complete', async () => {

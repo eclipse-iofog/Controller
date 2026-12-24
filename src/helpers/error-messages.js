@@ -8,6 +8,7 @@ module.exports = {
   INVALID_REGISTRY_ID: 'Invalid registry id \'{}\'',
   UNABLE_TO_CREATE_ACTIVATION_CODE: 'Unable to create activation code',
   UNABLE_TO_GET_ACTIVATION_CODE: 'Unable to create activation code',
+  AGENT_IS_BEING_DELETED: 'Agent \'{}\' is being deleted and can\'t be changed. Wait until it is gone, then create it again. If it stays, delete it again.',
   INVALID_IOFOG_UUID: 'Invalid ioFog UUID \'{}\'',
   INVALID_USER_EMAIL: 'Invalid user email',
   INVALID_MICROSERVICE_UUID: 'Invalid microservice UUID \'{}\'',

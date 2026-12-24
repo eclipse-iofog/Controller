@@ -1,5 +1,6 @@
 const { expect } = require('chai')
 const sinon = require('sinon')
+const { Op } = require('sequelize')
 
 const ClusterControllerService = require('../../../src/services/cluster-controller-service')
 const FogPlatformService = require('../../../src/services/fog-platform-service')
@@ -39,7 +40,7 @@ describe('platform-reconcile-worker-job', () => {
     expect(FogPlatformService.reconcileFog).to.have.been.calledOnceWith('fog-1')
     expect(FogPlatformService.reconcileFogDelete).to.not.have.been.called
     expect(entity.destroy).to.have.been.calledOnceWith({
-      where: { id: 11 },
+      where: { id: 11, reason: { [Op.ne]: 'delete' } },
       transaction: sinon.match.any
     })
   })
@@ -159,9 +160,8 @@ describe('platform-reconcile-worker-job', () => {
     await PlatformReconcileWorkerJob.processNextFogTask()
 
     expect(FogPlatformReconcileTaskManager.recordFogTaskFailure).to.have.been.calledOnceWith(
-      13,
+      task,
       'router create failed',
-      { attempts: 2 },
       sinon.match.any
     )
     expect(FogPlatformService.markReconcileFailed).to.have.been.calledOnceWith(

@@ -110,6 +110,7 @@ function stubUpdateFogDeps (sandbox, oldFog) {
   sandbox.stub(ioFogService, '_handleRouterCertificates').resolves()
   sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves(null)
   sandbox.stub(FogPlatformSpecManager, 'upsertSpec').resolves({ fogUuid: oldFog.uuid, generation: 2 })
+  sandbox.stub(FogPlatformStatusManager, 'lockAndCheckDeleting').resolves(false)
   sandbox.stub(FogPlatformStatusManager, 'ensurePending').resolves()
   sandbox.stub(ReconcileOutboxManager, 'enqueueFogPlatform').resolves()
   sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
@@ -356,6 +357,20 @@ describe('ioFog Service', () => {
         reason: 'spec-changed',
         specGeneration: 2
       }, transaction)
+    })
+
+    it('refuses a change while the agent is being deleted', async () => {
+      FogPlatformStatusManager.lockAndCheckDeleting.resolves(true)
+      await expect(ioFogService.updateFogEndPoint(fogData, isCLI, transaction))
+        .to.be.rejectedWith(Errors.ConflictError, /'immutable-name' is being deleted/)
+      expect(ioFogManager.update).to.not.have.been.called
+      expect(ReconcileOutboxManager.enqueueFogPlatform).to.not.have.been.called
+    })
+
+    it('answers not found when the agent is gone', async () => {
+      ioFogManager.findOne.resolves(null)
+      await expect(ioFogService.updateFogEndPoint(fogData, isCLI, transaction))
+        .to.be.rejectedWith(Errors.NotFoundError)
     })
 
     it('does not run platform orchestration on the synchronous path', async () => {

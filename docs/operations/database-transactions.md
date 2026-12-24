@@ -160,7 +160,7 @@ Should be rare — busy retry with exponential backoff and a single priority que
 
 1. Check `ReconcileOutbox` for rows with `processedAt IS NULL`
 2. Verify outbox drainer job is running (logs on startup)
-3. Check drainer `lastError` column
+3. Check drainer `lastError` column. A row that fails does not stop the others: the drainer runs each row in a savepoint and tries a failed row again on its next run. It drops a `fog_platform` row whose agent no longer exists.
 
 ### HA double reconcile (mysql/postgres)
 

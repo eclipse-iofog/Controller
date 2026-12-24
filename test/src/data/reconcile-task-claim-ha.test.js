@@ -10,6 +10,8 @@ const sinon = require('sinon')
 const databaseProvider = require('../../../src/data/providers/database-factory')
 const defineFogPlatformReconcileTask = require('../../../src/data/models/fogPlatformReconcileTask')
 const FogPlatformReconcileTaskManager = require('../../../src/data/managers/fog-platform-reconcile-task-manager')
+const defineFogPlatformStatus = require('../../../src/data/models/fogPlatformStatus')
+const FogPlatformStatusManager = require('../../../src/data/managers/fog-platform-status-manager')
 const dbDialect = require('../../../src/helpers/db-dialect')
 
 describe('reconcile-task-claim-ha', () => {
@@ -112,6 +114,77 @@ describe('reconcile-task-claim-ha', () => {
       })
       expect(leaders).to.have.length(3)
       expect(new Set(leaders.map((row) => row.leaderUuid)).size).to.equal(3)
+    })
+  })
+
+  describe('delete request during a running task', () => {
+    let sequelize
+    let FogTask
+
+    beforeEach(async () => {
+      sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false, pool: { max: 1, min: 1, idle: 10000 } })
+      FogTask = defineFogPlatformReconcileTask(sequelize, Sequelize.DataTypes)
+      await FogTask.sync()
+      sandbox.stub(FogPlatformReconcileTaskManager, 'getEntity').returns(FogTask)
+    })
+
+    afterEach(async () => {
+      sandbox.restore()
+      await sequelize.close()
+    })
+
+    const start = (values) => FogTask.create({ fogUuid: 'fog-1', status: 'in_progress', leaderUuid: 'controller-a', ...values })
+    const inTransaction = (fn) => sequelize.transaction(fn)
+
+    it('keeps the delete task when the earlier run completes', async () => {
+      const task = await start({ reason: 'spec-changed' })
+      await inTransaction((t) => FogPlatformReconcileTaskManager.enqueueFogPlatformReconcileTask({ fogUuid: 'fog-1', reason: 'delete' }, t))
+      await inTransaction((t) => FogPlatformReconcileTaskManager.completeFogTask(task, t))
+
+      const left = await FogTask.findAll()
+      expect(left.map((row) => `${row.reason} ${row.status}`)).to.eql(['delete pending'])
+    })
+
+    it('keeps the delete task when the earlier run fails for the last time', async () => {
+      const task = await start({ reason: 'spec-changed', attempts: 9 })
+      await inTransaction((t) => FogPlatformReconcileTaskManager.enqueueFogPlatformReconcileTask({ fogUuid: 'fog-1', reason: 'delete' }, t))
+      await inTransaction((t) => FogPlatformReconcileTaskManager.recordFogTaskFailure(task, 'router failed', t))
+
+      const left = await FogTask.findAll()
+      expect(left.map((row) => `${row.reason} ${row.status} ${row.attempts}`)).to.eql(['delete pending 0'])
+    })
+
+    it('locks the running task before it takes it over', async () => {
+      await start({ reason: 'spec-changed' })
+      const findOne = sandbox.spy(FogTask, 'findOne')
+      await inTransaction((t) => FogPlatformReconcileTaskManager.enqueueFogPlatformReconcileTask({ fogUuid: 'fog-1', reason: 'delete' }, t))
+      expect(findOne.firstCall.args[0].lock).to.equal(true)
+    })
+
+    it('keeps the Deleting phase when the earlier run ends', async () => {
+      const FogStatus = defineFogPlatformStatus(sequelize, Sequelize.DataTypes)
+      await FogStatus.sync()
+      sandbox.stub(FogPlatformStatusManager, 'getEntity').returns(FogStatus)
+      const setPhase = (...args) => inTransaction((t) => FogPlatformStatusManager.setPhase('fog-1', ...args, t))
+      const isDeleting = () => inTransaction((t) => FogPlatformStatusManager.lockAndCheckDeleting('fog-1', t))
+
+      expect(await isDeleting()).to.equal(false)
+      await setPhase('Progressing', { keepDeleting: true })
+      await setPhase('Ready', { keepDeleting: true })
+      expect((await FogStatus.findOne()).phase).to.equal('Ready')
+      expect(await isDeleting()).to.equal(false)
+      await setPhase('Deleting', {})
+      await setPhase('Ready', { keepDeleting: true })
+      expect((await FogStatus.findOne()).phase).to.equal('Deleting')
+      expect(await isDeleting()).to.equal(true)
+    })
+
+    it('removes a task that no delete took over', async () => {
+      const changed = await start({ reason: 'spec-changed' })
+      const deleted = await start({ reason: 'delete' })
+      await inTransaction((t) => FogPlatformReconcileTaskManager.completeFogTask(changed, t))
+      await inTransaction((t) => FogPlatformReconcileTaskManager.completeFogTask(deleted, t))
+      expect(await FogTask.count()).to.equal(0)
     })
   })
 

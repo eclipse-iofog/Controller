@@ -84,10 +84,7 @@ async function processNextFogTask () {
     })
 
     await runInTransaction(async (transaction) => {
-      await FogPlatformReconcileTaskManager.getEntity().destroy({
-        where: { id: task.id },
-        transaction
-      })
+      await FogPlatformReconcileTaskManager.completeFogTask(task, transaction)
     }, { priority: PRIORITY_BACKGROUND, label: 'platformReconcile.fogTaskComplete' })
   } catch (error) {
     logger.error({
@@ -174,12 +171,7 @@ async function handleFogTaskFailure (task, error) {
   const errorMessage = error.message || String(error)
 
   await runInTransaction(async (transaction) => {
-    await FogPlatformReconcileTaskManager.recordFogTaskFailure(
-      task.id,
-      errorMessage,
-      { attempts: task.attempts },
-      transaction
-    )
+    await FogPlatformReconcileTaskManager.recordFogTaskFailure(task, errorMessage, transaction)
     if (await isFogDeleteReconcileTask(task, transaction)) {
       await FogPlatformStatusManager.setPhase(task.fogUuid, 'Deleting', {
         lastError: errorMessage

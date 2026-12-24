@@ -252,6 +252,9 @@
           "404": {
             "description": "Invalid Node Id"
           },
+          "409": {
+            "description": "The node is being deleted"
+          },
           "500": {
             "description": "Internal Server Error"
           }

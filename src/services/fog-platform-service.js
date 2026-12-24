@@ -218,6 +218,7 @@ async function markReconcileFailed (fogUuid, error, transaction) {
   const shortError = truncateErrorMessage(errorMessage)
 
   await FogPlatformStatusManager.setPhase(fogUuid, 'Failed', {
+    keepDeleting: true,
     lastError: errorMessage
   }, transaction)
   await FogManager.update({ uuid: fogUuid }, {
@@ -270,7 +271,7 @@ async function reconcileFogPrepare (fogUuid, transaction) {
   const topologyBefore = await captureTopologySnapshot(fogUuid, transaction)
   const endpointsBefore = await captureEndpointSnapshot(fogUuid, fog, spec, transaction)
 
-  await FogPlatformStatusManager.setPhase(fogUuid, 'Progressing', { lastError: null }, transaction)
+  await FogPlatformStatusManager.setPhase(fogUuid, 'Progressing', { keepDeleting: true, lastError: null }, transaction)
   validateSystemFogInvariants(fog, spec)
 
   const router = await RouterManager.findOne({ iofogUuid: fogUuid }, transaction)
@@ -447,6 +448,7 @@ async function reconcileFogFinalize (fogUuid, prep, platformResult, transaction)
   }
 
   await FogPlatformStatusManager.setPhase(fogUuid, 'Ready', {
+    keepDeleting: true,
     observedGeneration: generation,
     lastError: null,
     conditions: buildReadyConditions(spec, routerAfter, natsAfter, hubPodName)

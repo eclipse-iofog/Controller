@@ -656,7 +656,7 @@ describe('Fog platform service', () => {
       expect(FogPlatformStatusManager.setPhase).to.have.been.calledOnceWith(
         fogUuid,
         'Failed',
-        { lastError: 'router create failed' },
+        { keepDeleting: true, lastError: 'router create failed' },
         transaction
       )
       expect(FogManager.update).to.have.been.calledOnceWith(

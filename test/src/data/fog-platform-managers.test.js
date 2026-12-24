@@ -1,5 +1,6 @@
 const { expect } = require('chai')
 const sinon = require('sinon')
+const { Op } = require('sequelize')
 
 const {
   FOG_PLATFORM_SPEC_MAX_BYTES,
@@ -339,9 +340,8 @@ describe('Fog platform reconcile task claim', () => {
     $sandbox.stub(FogPlatformReconcileTaskManager, 'findOne').resolves(updatedTask)
 
     const result = await FogPlatformReconcileTaskManager.recordFogTaskFailure(
-      5,
+      { id: 5, reason: 'spec-changed', attempts: 0 },
       'router failed',
-      { attempts: 0 },
       transaction
     )
 
@@ -354,7 +354,7 @@ describe('Fog platform reconcile task claim', () => {
         claimedAt: null,
         nextAttemptAt: sinon.match.date
       }),
-      sinon.match.has('where', { id: 5 })
+      sinon.match.has('where', { id: 5, reason: { [Op.ne]: 'delete' } })
     )
     expect(result).to.eql(updatedTask)
   })
@@ -372,9 +372,8 @@ describe('Fog platform reconcile task claim', () => {
     })
 
     await FogPlatformReconcileTaskManager.recordFogTaskFailure(
-      6,
+      { id: 6, reason: 'spec-changed', attempts: 9 },
       'still failing',
-      { attempts: 9 },
       transaction
     )
 

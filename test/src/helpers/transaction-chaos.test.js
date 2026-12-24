@@ -11,6 +11,7 @@ const databaseProvider = require('../../../src/data/providers/database-factory')
 const defineReconcileOutbox = require('../../../src/data/models/reconcileOutbox')
 const defineFogPlatformReconcileTask = require('../../../src/data/models/fogPlatformReconcileTask')
 const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
+const FogManager = require('../../../src/data/managers/iofog-manager')
 const { runInTransaction } = require('../../../src/helpers/transaction-runner')
 const { drainOnce } = require('../../../src/jobs/reconcile-outbox-drainer-job')
 
@@ -103,6 +104,7 @@ describe('transaction chaos', () => {
       models.FogPlatformReconcileTask = FogPlatformReconcileTask
       models.sequelize = sequelize
       sandbox.stub(databaseProvider, 'sequelize').value(sequelize)
+      sandbox.stub(FogManager, 'findOne').resolves({ uuid: 'fog-chaos-1' })
     })
 
     afterEach(async () => {
