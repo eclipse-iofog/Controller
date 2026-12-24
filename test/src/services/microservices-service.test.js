@@ -716,6 +716,47 @@ describe('Microservices Service', () => {
       })
     })
 
+    context('when the update names neither a log size nor a service account', () => {
+      def('updateData', () => ({ cmd: ['run'] }))
+
+      beforeEach(() => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+      })
+
+      it('keeps the current log size', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(undefined)
+      })
+
+      it('keeps the current role', async () => {
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.not.have.been.called
+      })
+
+      it('creates a missing service account with the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves(null)
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update sets a log size and an empty service account', () => {
+      def('updateData', () => ({ logSize: 20, serviceAccount: {} }))
+
+      it('stores the log size and goes back to the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(20)
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
     context('when the update names no agent', () => {
       const images = [{ containerImage: 'nginx:2', archId: 1 }]
 
@@ -789,6 +830,15 @@ describe('Microservices Service', () => {
             items: [{ name: 'test-model' }]
           }
         })
+      })
+
+      it('sets the default role when the template has none', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
       })
 
       it('expands the template and preserves identity from the existing microservice', async () => {
@@ -1021,6 +1071,47 @@ describe('Microservices Service', () => {
         sinon.match({ schedule: 0 }),
         transaction
       )
+    })
+
+    context('when the update names neither a log size nor a service account', () => {
+      def('updateData', () => ({ cmd: ['run'] }))
+
+      beforeEach(() => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+      })
+
+      it('keeps the current log size', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(undefined)
+      })
+
+      it('keeps the current role', async () => {
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.not.have.been.called
+      })
+
+      it('creates a missing service account with the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves(null)
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update sets a log size and an empty service account', () => {
+      def('updateData', () => ({ logSize: 20, serviceAccount: {} }))
+
+      it('stores the log size and goes back to the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(20)
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
     })
 
     context('when the update names no agent', () => {

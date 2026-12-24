@@ -110,6 +110,18 @@ spec:
       expect(result.name).to.eql('ms-a')
     })
 
+    it('parses a missing serviceAccount as an empty one', async () => {
+      const result = await YamlParserService.parseMicroserviceFile(`
+kind: Microservice
+metadata:
+  name: app-a/ms-a
+spec:
+  container:
+    env: []
+`)
+      expect(result.serviceAccount).to.eql({})
+    })
+
     it('parses microservice serviceAccount', async () => {
       const yaml = `
 kind: Microservice

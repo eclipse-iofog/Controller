@@ -157,6 +157,29 @@ async function _createOrUpdateServiceAccountForMicroservice (microserviceUuid, m
 }
 
 /**
+ * Applies the serviceAccount field of a microservice update.
+ * An update without the field keeps the current role. An empty field sets the default role.
+ */
+async function _updateServiceAccountForMicroservice (microserviceUuid, microserviceName, serviceAccount, transaction) {
+  if (serviceAccount === undefined) {
+    const current = await RbacServiceAccountManager.findOneByMicroserviceUuid(microserviceUuid, transaction)
+    if (current) {
+      return current
+    }
+  }
+  const roleRefName = serviceAccount?.roleRef?.name
+  return _createOrUpdateServiceAccountForMicroservice(microserviceUuid, microserviceName, roleRefName, transaction)
+}
+
+/** An update without a log size keeps the current one. */
+function _logSizeForUpdate (logSize) {
+  if (logSize === undefined) {
+    return undefined
+  }
+  return (logSize || constants.MICROSERVICE_DEFAULT_LOG_SIZE) * 1
+}
+
+/**
  * Gives a microservice the NATS server URL and the CA that signs the server certificates.
  * A container only reads these when it starts, so a microservice that already had NATS
  * access is rebuilt when one of them changes.
@@ -920,6 +943,8 @@ async function _applyMicroserviceTemplateOverlay (microserviceData, isCLI, trans
   )
   return {
     ...fromTemplate,
+    // A template describes the whole workload, so one without a role means the default role
+    serviceAccount: fromTemplate.serviceAccount || {},
     ...identity
   }
 }
@@ -1341,7 +1366,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
     runAsUser: microserviceData.runAsUser,
     platform: microserviceData.platform,
     runtime: microserviceData.runtime,
-    logSize: (microserviceData.logSize || constants.MICROSERVICE_DEFAULT_LOG_SIZE) * 1,
+    logSize: _logSizeForUpdate(microserviceData.logSize),
     registryId: microserviceData.registryId,
     volumeMappings: microserviceData.volumeMappings,
     env: microserviceData.env,
@@ -1569,24 +1594,10 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
     }, microserviceStatus, transaction)
   }
 
-  // Always ensure service account exists for microservice
-  // If serviceAccount field is provided, use it; otherwise ensure default service account exists
   const microserviceName = updatedMicroservice.name || microservice.name
-  let roleRefName = null
-
-  if (microserviceData.serviceAccount !== undefined) {
-    // Handle null, empty object, or valid roleRef
-    if (microserviceData.serviceAccount &&
-        microserviceData.serviceAccount.roleRef &&
-        microserviceData.serviceAccount.roleRef.name) {
-      roleRefName = microserviceData.serviceAccount.roleRef.name
-    }
-    // If serviceAccount is null or empty object, roleRefName will be null and default to 'microservice' role
-  }
-  // If serviceAccount field is not provided, roleRefName stays null and will default to 'microservice' role
 
   try {
-    await _createOrUpdateServiceAccountForMicroservice(updatedMicroservice.uuid, microserviceName, roleRefName, transaction)
+    await _updateServiceAccountForMicroservice(updatedMicroservice.uuid, microserviceName, microserviceData.serviceAccount, transaction)
   } catch (error) {
     logger.error(`Failed to update service account for microservice ${microserviceName}:`, error.message)
     throw error
@@ -1644,7 +1655,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
     runAsUser: microserviceData.runAsUser,
     platform: microserviceData.platform,
     runtime: microserviceData.runtime,
-    logSize: (microserviceData.logSize || constants.MICROSERVICE_DEFAULT_LOG_SIZE) * 1,
+    logSize: _logSizeForUpdate(microserviceData.logSize),
     registryId: microserviceData.registryId,
     volumeMappings: microserviceData.volumeMappings,
     env: microserviceData.env,
@@ -1890,24 +1901,10 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
     }, microserviceStatus, transaction)
   }
 
-  // Always ensure service account exists for microservice
-  // If serviceAccount field is provided, use it; otherwise ensure default service account exists
   const microserviceName = updatedMicroservice.name || microservice.name
-  let roleRefName = null
-
-  if (microserviceData.serviceAccount !== undefined) {
-    // Handle null, empty object, or valid roleRef
-    if (microserviceData.serviceAccount &&
-        microserviceData.serviceAccount.roleRef &&
-        microserviceData.serviceAccount.roleRef.name) {
-      roleRefName = microserviceData.serviceAccount.roleRef.name
-    }
-    // If serviceAccount is null or empty object, roleRefName will be null and default to 'microservice' role
-  }
-  // If serviceAccount field is not provided, roleRefName stays null and will default to 'microservice' role
 
   try {
-    await _createOrUpdateServiceAccountForMicroservice(updatedMicroservice.uuid, microserviceName, roleRefName, transaction)
+    await _updateServiceAccountForMicroservice(updatedMicroservice.uuid, microserviceName, microserviceData.serviceAccount, transaction)
   } catch (error) {
     logger.error(`Failed to update service account for system microservice ${microserviceName}:`, error.message)
     throw error
