@@ -181,6 +181,18 @@ function stubUpdateMicroserviceDeps (sandbox, existing) {
   stubChildTableDeps(sandbox)
 }
 
+/** Fails like Sequelize does when a lookup value is undefined. */
+function stubStrictFogLookup (existing) {
+  FogManager.findOne.callsFake(async (where) => {
+    for (const [key, value] of Object.entries(where)) {
+      if (value === undefined) {
+        throw new Error(`WHERE parameter "${key}" has invalid "undefined" value`)
+      }
+    }
+    return { uuid: where.uuid || existing.iofogUuid, archId: 1, name: 'edge-1', availableRuntimes: [] }
+  })
+}
+
 describe('Microservices Service', () => {
   def('service', () => MicroservicesService)
   def('sandbox', () => sinon.createSandbox())
@@ -365,6 +377,13 @@ describe('Microservices Service', () => {
       expect(MicroserviceManager.create).to.have.been.calledOnce
       expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledOnce
       expect(result).to.eql({ uuid: msvcUuid, name: 'new-msvc' })
+    })
+
+    it('rejects a microservice without an agent', () => {
+      const { iofogUuid, ...withoutAgent } = microserviceData
+      stubStrictFogLookup({ iofogUuid })
+      return expect($service.createMicroserviceEndPoint(withoutAgent, isCLI, transaction))
+        .to.be.rejectedWith(Errors.ValidationError, /Invalid ioFog UUID/)
     })
 
     context('when the application has NATS access and the microservice does not', () => {
@@ -697,6 +716,44 @@ describe('Microservices Service', () => {
       })
     })
 
+    context('when the update names no agent', () => {
+      const images = [{ containerImage: 'nginx:2', archId: 1 }]
+
+      def('updateData', () => ({ images }))
+
+      beforeEach(() => {
+        stubStrictFogLookup(existing)
+        $sandbox.stub(CatalogItemImageManager, 'delete').resolves()
+        $sandbox.stub(CatalogItemImageManager, 'bulkCreate').resolves()
+      })
+
+      it('updates the images and keeps the microservice on its agent', async () => {
+        await $subject
+
+        expect(CatalogItemImageManager.bulkCreate).to.have.been.calledWith([sinon.match(images[0])], transaction)
+        const update = MicroserviceManager.updateAndFind.firstCall.args[1]
+        expect(update.rebuild).to.equal(true)
+        expect(update.iofogUuid).to.equal(undefined)
+      })
+
+      context('with an extra host on the same agent', () => {
+        def('updateData', () => ({ extraHosts: [{ name: 'db', address: '${Apps.my-app.db.local}' }] })) // eslint-disable-line no-template-curly-in-string
+
+        beforeEach(() => {
+          $sandbox.stub(MicroserviceExtraHostManager, 'create').resolves()
+          $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        })
+
+        it('checks the extra host against the current agent', async () => {
+          await $subject
+          expect(MicroserviceExtraHostManager.create).to.have.been.calledWith(
+            sinon.match({ name: 'db', targetFogUuid: existing.iofogUuid }),
+            transaction
+          )
+        })
+      })
+    })
+
     context('when renaming', () => {
       def('updateData', () => ({ name: 'new-name' }))
 
@@ -964,6 +1021,44 @@ describe('Microservices Service', () => {
         sinon.match({ schedule: 0 }),
         transaction
       )
+    })
+
+    context('when the update names no agent', () => {
+      const images = [{ containerImage: 'nginx:2', archId: 1 }]
+
+      def('updateData', () => ({ images }))
+
+      beforeEach(() => {
+        stubStrictFogLookup(existing)
+        $sandbox.stub(CatalogItemImageManager, 'delete').resolves()
+        $sandbox.stub(CatalogItemImageManager, 'bulkCreate').resolves()
+      })
+
+      it('updates the images and keeps the microservice on its agent', async () => {
+        await $subject
+
+        expect(CatalogItemImageManager.bulkCreate).to.have.been.calledWith([sinon.match(images[0])], transaction)
+        const update = MicroserviceManager.updateAndFind.firstCall.args[1]
+        expect(update.rebuild).to.equal(true)
+        expect(update.iofogUuid).to.equal(undefined)
+      })
+
+      context('with an extra host on the same agent', () => {
+        def('updateData', () => ({ extraHosts: [{ name: 'db', address: '${Apps.my-app.db.local}' }] })) // eslint-disable-line no-template-curly-in-string
+
+        beforeEach(() => {
+          $sandbox.stub(MicroserviceExtraHostManager, 'create').resolves()
+          $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        })
+
+        it('checks the extra host against the current agent', async () => {
+          await $subject
+          expect(MicroserviceExtraHostManager.create).to.have.been.calledWith(
+            sinon.match({ name: 'db', targetFogUuid: existing.iofogUuid }),
+            transaction
+          )
+        })
+      })
     })
 
     context('when a controller microservice is sent a shared volume', () => {
