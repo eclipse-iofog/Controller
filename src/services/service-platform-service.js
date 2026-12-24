@@ -580,7 +580,7 @@ async function reconcileService (serviceName, task) {
           transaction
         )
       } else if (task && task.id != null) {
-        await ServicePlatformReconcileTaskManager.delete({ id: task.id }, transaction)
+        await ServicePlatformReconcileTaskManager.completeServiceTask(task, transaction)
       }
     }, { priority: PRIORITY_BACKGROUND, label: 'servicePlatform.finalize' })
 

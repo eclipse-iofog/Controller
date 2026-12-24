@@ -106,7 +106,7 @@ describe('Service platform service', () => {
       $sandbox.stub(ReconcileOutboxManager, 'enqueueFogPlatform').resolves({ id: 1 })
       $sandbox.stub(ServiceManager, 'findOneWithTags').resolves({ ...service, tags: [...service.tags] })
       $sandbox.stub(ServiceManager, 'update').resolves()
-      $sandbox.stub(ServicePlatformReconcileTaskManager, 'delete').resolves()
+      $sandbox.stub(ServicePlatformReconcileTaskManager, 'completeServiceTask').resolves()
     })
 
     it('runs hub reconcile, fan-out, and marks provisioning ready', async () => {
@@ -269,7 +269,7 @@ describe('Service platform service', () => {
       $sandbox.stub(ServicesService, '_deleteK8sService').resolves()
       $sandbox.stub(ServicesService, 'handleServiceDistribution').resolves(['fog-a', 'fog-b'])
       $sandbox.stub(ReconcileOutboxManager, 'enqueueFogPlatform').resolves({ id: 1 })
-      $sandbox.stub(ServicePlatformReconcileTaskManager, 'delete').resolves()
+      $sandbox.stub(ServicePlatformReconcileTaskManager, 'completeServiceTask').resolves()
       $sandbox.stub(ServiceManager, 'findOneWithTags')
       $sandbox.stub(ServiceManager, 'update')
     })
@@ -288,7 +288,7 @@ describe('Service platform service', () => {
         ['site-a', 'site-b'],
         sinon.match.any
       )
-      expect(ServicePlatformReconcileTaskManager.delete).to.have.been.calledWith({ id: 99 }, sinon.match.any)
+      expect(ServicePlatformReconcileTaskManager.completeServiceTask).to.have.been.calledWith(sinon.match({ id: 99 }), sinon.match.any)
       expect(ServiceManager.update).to.not.have.been.called
       expect(result.isDelete).to.equal(true)
     })

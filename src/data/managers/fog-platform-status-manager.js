@@ -26,6 +26,12 @@ class FogPlatformStatusManager extends BaseManager {
     }
   }
 
+  /** True while the agent is being deleted. Locks the status row, so a delete can't start before this transaction ends. */
+  async lockAndCheckDeleting (fogUuid, transaction) {
+    const row = await this.getEntity().findOne({ where: { fogUuid }, lock: true, transaction })
+    return !!row && row.phase === 'Deleting'
+  }
+
   async ensurePending (fogUuid, transaction) {
     const existing = await this.findOne({ fogUuid }, transaction)
     const now = new Date()
@@ -50,6 +56,11 @@ class FogPlatformStatusManager extends BaseManager {
   async setPhase (fogUuid, phase, options = {}, transaction) {
     if (!FOG_PLATFORM_PHASES.includes(phase)) {
       throw new Error(`Invalid fog platform phase '${phase}'`)
+    }
+
+    // A setup run must not hide that the agent is being deleted.
+    if (options.keepDeleting && await this.lockAndCheckDeleting(fogUuid, transaction)) {
+      return this.findOne({ fogUuid }, transaction)
     }
 
     const update = {

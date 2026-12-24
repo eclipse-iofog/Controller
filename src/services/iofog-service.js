@@ -558,9 +558,15 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
   }
   updateFogData = AppHelper.deleteUndefinedFields(updateFogData)
 
+  // Before the agent is read: this can wait for a delete, and the agent is gone after it.
+  const isDeleting = await FogPlatformStatusManager.lockAndCheckDeleting(fogData.uuid, transaction)
+
   const oldFog = await FogManager.findOne(queryFogData, transaction)
   if (!oldFog) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_IOFOG_UUID, fogData.uuid))
+  }
+  if (isDeleting) {
+    throw new Errors.ConflictError(AppHelper.formatMessage(ErrorMessages.AGENT_IS_BEING_DELETED, oldFog.name))
   }
   if (updateFogData.name && updateFogData.name !== oldFog.name) {
     throw new Errors.ValidationError('Agent Resource Name is immutable')
