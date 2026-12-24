@@ -258,6 +258,8 @@ const getApplicationDataFromTemplate = async function (deploymentData, isCLI, tr
   await rvaluesVarSubstition(newApplication, { ...defaultVariablesValues, ...userProvidedVariables, self: newApplication })
 
   for (const msvc of newApplication.microservices) {
+    // A template describes the whole workload, so one without a role means the default role
+    msvc.serviceAccount = msvc.serviceAccount || {}
     // Send it back as a string for application creation and validation
     if (typeof msvc.config === typeof {}) {
       msvc.config = JSON.stringify(msvc.config)

@@ -588,7 +588,7 @@ const _updateMicroserviceObject = function (obj) {
     iofogUuid: obj.iofogUuid,
     hostNetworkMode: obj.hostNetworkMode,
     isPrivileged: obj.isPrivileged,
-    logSize: (obj.logSize || constants.MICROSERVICE_DEFAULT_LOG_SIZE) * 1,
+    logSize: obj.logSize ? obj.logSize * 1 : undefined,
     rebuild: obj.rebuild,
     cmd: obj.cmd,
     cdiDevices: obj.cdiDevices,

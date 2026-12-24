@@ -415,7 +415,8 @@ const parseMicroserviceYAML = async (microservice) => {
     knowledge: microservice.knowledge,
     template: parseMicroserviceTemplateRef(microservice.template),
     schedule: lget(microservice, 'schedule', 50),
-    serviceAccount: lget(microservice, 'serviceAccount', undefined),
+    // YAML describes the whole microservice, so one without a role means the default role
+    serviceAccount: microservice.serviceAccount || {},
     natsEnabled: lget(microservice, 'natsEnabled', undefined),
     natsConfig: lget(microservice, 'natsConfig', undefined),
     runAsUser: lget(microservice, 'container.runAsUser', undefined),
