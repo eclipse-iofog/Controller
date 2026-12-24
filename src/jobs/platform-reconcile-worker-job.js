@@ -141,10 +141,7 @@ async function processNextServiceTask () {
 
     if (task.reason !== 'delete') {
       await runInTransaction(async (transaction) => {
-        await ServicePlatformReconcileTaskManager.getEntity().destroy({
-          where: { id: task.id },
-          transaction
-        })
+        await ServicePlatformReconcileTaskManager.completeServiceTask(task, transaction)
       }, { priority: PRIORITY_BACKGROUND, label: 'platformReconcile.serviceTaskComplete' })
     }
   } catch (error) {
@@ -189,14 +186,9 @@ async function handleServiceTaskFailure (task, error) {
   const isPermanent = nextAttempts >= maxAttempts
 
   await runInTransaction(async (transaction) => {
-    await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(
-      task.id,
-      errorMessage,
-      { attempts: task.attempts },
-      transaction
-    )
+    const recorded = await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(task, errorMessage, transaction)
 
-    if (task.reason !== 'delete') {
+    if (recorded && task.reason !== 'delete') {
       await ServiceManager.update(
         { name: task.serviceName },
         {

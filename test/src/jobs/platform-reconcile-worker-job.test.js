@@ -205,26 +205,22 @@ describe('platform-reconcile-worker-job', () => {
   })
 
   it('runs service reconcile and destroys the task on success', async () => {
-    const task = { id: 21, serviceName: 'api-gateway', reason: 'spec-changed', attempts: 0 }
-    const entity = { destroy: $sandbox.stub().resolves(1) }
+    const task = { id: 21, serviceName: 'api-gateway', leaderUuid: 'controller-1', reason: 'spec-changed', attempts: 0 }
     const transaction = {}
 
     $sandbox.stub(ClusterControllerService, 'getCurrentControllerUuid').returns('controller-1')
+    $sandbox.stub(ServicePlatformReconcileTaskManager, 'completeServiceTask').resolves()
     $sandbox.stub(ServicePlatformReconcileTaskManager, 'claimNextServiceTask').resolves(task)
     $sandbox.stub(ServicePlatformService, 'reconcileService').resolves({
       serviceName: 'api-gateway',
       provisioningStatus: 'ready'
     })
-    $sandbox.stub(ServicePlatformReconcileTaskManager, 'getEntity').returns(entity)
     stubRunInTransaction($sandbox, transaction)
 
     await PlatformReconcileWorkerJob.processNextServiceTask()
 
     expect(ServicePlatformService.reconcileService).to.have.been.calledOnceWith('api-gateway', task)
-    expect(entity.destroy).to.have.been.calledOnceWith({
-      where: { id: 21 },
-      transaction: sinon.match.any
-    })
+    expect(ServicePlatformReconcileTaskManager.completeServiceTask).to.have.been.calledOnceWith(task, sinon.match.any)
   })
 
   it('does not destroy delete tasks because reconcileService removes them', async () => {
@@ -254,9 +250,8 @@ describe('platform-reconcile-worker-job', () => {
     await PlatformReconcileWorkerJob.processNextServiceTask()
 
     expect(ServicePlatformReconcileTaskManager.recordServiceTaskFailure).to.have.been.calledOnceWith(
-      23,
+      task,
       'hub lock timeout',
-      { attempts: 9 },
       sinon.match.any
     )
     expect(ServiceManager.update).to.have.been.calledOnceWith(
@@ -264,6 +259,21 @@ describe('platform-reconcile-worker-job', () => {
       { provisioningStatus: 'failed', provisioningError: 'hub lock timeout' },
       sinon.match.any
     )
+  })
+
+  it('leaves the service status alone when a new request replaced the failed run', async () => {
+    const task = { id: 25, serviceName: 'api-gateway', reason: 'spec-changed', attempts: 0 }
+
+    $sandbox.stub(ClusterControllerService, 'getCurrentControllerUuid').returns('controller-1')
+    $sandbox.stub(ServicePlatformReconcileTaskManager, 'claimNextServiceTask').resolves(task)
+    $sandbox.stub(ServicePlatformService, 'reconcileService').rejects(new Error('LoadBalancer IP not assigned'))
+    $sandbox.stub(ServicePlatformReconcileTaskManager, 'recordServiceTaskFailure').resolves(null)
+    $sandbox.stub(ServiceManager, 'update').resolves()
+    stubRunInTransaction($sandbox)
+
+    await PlatformReconcileWorkerJob.processNextServiceTask()
+
+    expect(ServiceManager.update).to.not.have.been.called
   })
 
   it('keeps service provisioning pending on retryable failure', async () => {

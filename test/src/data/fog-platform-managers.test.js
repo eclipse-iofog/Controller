@@ -505,7 +505,9 @@ describe('Service platform reconcile task claim', () => {
   })
 
   it('records retryable failure with backoff', async () => {
+    const task = { id: 8, reason: 'spec-changed', specSnapshot: null, leaderUuid: 'controller-a', attempts: 0 }
     const entity = {
+      findOne: $sandbox.stub().resolves(task),
       update: $sandbox.stub().resolves([1])
     }
     const updatedTask = {
@@ -519,9 +521,8 @@ describe('Service platform reconcile task claim', () => {
     $sandbox.stub(ServicePlatformReconcileTaskManager, 'findOne').resolves(updatedTask)
 
     const result = await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(
-      8,
+      task,
       'hub patch failed',
-      { attempts: 0 },
       transaction
     )
 
@@ -540,7 +541,9 @@ describe('Service platform reconcile task claim', () => {
   })
 
   it('marks task failed permanently after max attempts', async () => {
+    const task = { id: 9, reason: 'spec-changed', specSnapshot: null, leaderUuid: 'controller-a', attempts: 9 }
     const entity = {
+      findOne: $sandbox.stub().resolves(task),
       update: $sandbox.stub().resolves([1])
     }
 
@@ -552,9 +555,8 @@ describe('Service platform reconcile task claim', () => {
     })
 
     await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(
-      9,
+      task,
       'still failing',
-      { attempts: 9 },
       transaction
     )
 

@@ -12,6 +12,8 @@ const defineFogPlatformReconcileTask = require('../../../src/data/models/fogPlat
 const FogPlatformReconcileTaskManager = require('../../../src/data/managers/fog-platform-reconcile-task-manager')
 const defineFogPlatformStatus = require('../../../src/data/models/fogPlatformStatus')
 const FogPlatformStatusManager = require('../../../src/data/managers/fog-platform-status-manager')
+const defineServicePlatformReconcileTask = require('../../../src/data/models/servicePlatformReconcileTask')
+const ServicePlatformReconcileTaskManager = require('../../../src/data/managers/service-platform-reconcile-task-manager')
 const dbDialect = require('../../../src/helpers/db-dialect')
 
 describe('reconcile-task-claim-ha', () => {
@@ -185,6 +187,72 @@ describe('reconcile-task-claim-ha', () => {
       await inTransaction((t) => FogPlatformReconcileTaskManager.completeFogTask(changed, t))
       await inTransaction((t) => FogPlatformReconcileTaskManager.completeFogTask(deleted, t))
       expect(await FogTask.count()).to.equal(0)
+    })
+  })
+
+  describe('new service request during a running task', () => {
+    let sequelize
+    let ServiceTask
+
+    beforeEach(async () => {
+      sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false, pool: { max: 1, min: 1, idle: 10000 } })
+      ServiceTask = defineServicePlatformReconcileTask(sequelize, Sequelize.DataTypes)
+      await ServiceTask.sync()
+      sandbox.stub(ServicePlatformReconcileTaskManager, 'getEntity').returns(ServiceTask)
+    })
+
+    afterEach(async () => {
+      sandbox.restore()
+      await sequelize.close()
+    })
+
+    const inTransaction = (fn) => sequelize.transaction(fn)
+    const start = (reason, attempts = 0) => ServiceTask.create({ serviceName: 'api', reason, attempts, status: 'in_progress', leaderUuid: 'controller-a' })
+    const request = (reason) => inTransaction((t) => ServicePlatformReconcileTaskManager.enqueueServicePlatformReconcileTask({
+      serviceName: 'api', reason, specSnapshot: { name: 'api' }
+    }, t))
+    const left = async () => (await ServiceTask.findAll()).map((row) => `${row.reason} ${row.status} ${row.leaderUuid}`)
+
+    for (const [running, requested] of [['spec-changed', 'delete'], ['delete', 'spec-changed']]) {
+      it(`keeps a ${requested} request when the ${running} run completes`, async () => {
+        const task = await start(running)
+        await request(requested)
+        await inTransaction((t) => ServicePlatformReconcileTaskManager.completeServiceTask(task, t))
+        expect(await left()).to.eql([`${requested} pending null`])
+      })
+    }
+
+    it('keeps the delete request when the earlier run fails for the last time', async () => {
+      const task = await start('spec-changed', 9)
+      await request('delete')
+      await inTransaction((t) => ServicePlatformReconcileTaskManager.recordServiceTaskFailure(task, 'no address', t))
+      expect(await left()).to.eql(['delete pending null'])
+    })
+
+    it('keeps the task with the running Controller until the run ends', async () => {
+      await start('spec-changed')
+      await request('delete')
+      expect(await left()).to.eql(['delete in_progress controller-a'])
+    })
+
+    it('leaves a task alone that another Controller has taken over', async () => {
+      const task = await start('spec-changed')
+      await ServiceTask.update({ leaderUuid: 'controller-b' }, { where: {} })
+      await inTransaction((t) => ServicePlatformReconcileTaskManager.completeServiceTask(task, t))
+      expect(await left()).to.eql(['spec-changed in_progress controller-b'])
+    })
+
+    it('starts a delete at once when the task waits after failures', async () => {
+      await ServiceTask.create({ serviceName: 'api', reason: 'spec-changed', status: 'pending', attempts: 9, nextAttemptAt: new Date(Date.now() + 600000) })
+      await request('delete')
+      const row = await ServiceTask.findOne()
+      expect([row.reason, row.attempts, row.nextAttemptAt]).to.eql(['delete', 0, null])
+    })
+
+    it('removes the task when nothing new was requested', async () => {
+      const task = await start('spec-changed')
+      await inTransaction((t) => ServicePlatformReconcileTaskManager.completeServiceTask(task, t))
+      expect(await left()).to.eql([])
     })
   })
 
