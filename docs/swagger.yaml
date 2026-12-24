@@ -11349,6 +11349,11 @@ components:
           type: string
         sysUserCredsBase64:
           type: string
+        jwtBundle:
+          type: object
+          description: Data of the hub account bundle ConfigMap. Keys are `<account public key>.jwt` and `<account public key>.delete-claim`.
+          additionalProperties:
+            type: string
     NatsAccountResponse:
       type: object
       properties:

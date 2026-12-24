@@ -141,6 +141,7 @@ Each job in `src/jobs/` runs on every Controller replica. Jobs that claim work f
 | `platform-reconcile-worker-job.js` | Claims and runs node platform tasks and service tasks |
 | `fog-platform-sweep-job.js` | Finds nodes and services whose platform state drifted, and queues them again |
 | `nats-reconcile-worker-job.js` | Rebuilds NATS account bundles and credentials |
+| `nats-hub-bundle-job.js` | On Kubernetes, compares the hub account bundle with the database once a minute and writes missing accounts |
 | `reconcile-outbox-drainer-job.js` | Turns outbox rows into reconcile tasks |
 | `ws-session-reconcile-job.js` | Cleans up exec and log session records |
 

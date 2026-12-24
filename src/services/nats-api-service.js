@@ -1,5 +1,6 @@
 const NatsAuthService = require('./nats-auth-service')
 const NatsHubService = require('./nats-hub-service')
+const NatsService = require('./nats-service')
 const NatsAccountManager = require('../data/managers/nats-account-manager')
 const NatsUserManager = require('../data/managers/nats-user-manager')
 const NatsAccountRuleManager = require('../data/managers/nats-account-rule-manager')
@@ -191,7 +192,9 @@ async function getBootstrap (transaction) {
     operatorSeed,
     systemAccountJwt: systemAccount.jwt,
     systemAccountPublicKey: systemAccount.publicKey,
-    sysUserCredsBase64
+    sysUserCredsBase64,
+    // NATS must know every account when it starts, or it does not load the streams of the missing ones
+    jwtBundle: await NatsService.buildHubJwtBundle(transaction)
   }
 }
 
