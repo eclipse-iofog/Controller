@@ -22,6 +22,8 @@
 - **Certificate reissue** — Controller issues a router or NATS certificate again when it lacks any host it needs. It used to check only the agent's host.
 - **`mysql2` 3.23.1 → 3.27.0** — address GHSA-f763-mv98-7rv9. It affects only a MySQL server that runs with the `NO_BACKSLASH_ESCAPES` SQL mode.
 - **Lockfile refresh** — `koa` 3.2.1 → 3.3.1 (GHSA-hmmp-q352-cg4j, transitive via `oidc-provider`).
+- **Base images** — digest pins refreshed for `node:24-bookworm` (console-builder and builder) and `ubi9/nodejs-24-minimal`.
+- **Image tag `latest`** — a pre-release, such as `v3.9.5-rc.1`, no longer moves the `latest` tag. Only a release does.
 
 ### Fixed
 
