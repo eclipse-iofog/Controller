@@ -65,9 +65,10 @@ jobs:
           no-cache: true
           provenance: true
           sbom: true
+          # A pre-release such as v3.9.5-rc.1 does not become latest.
           tags: |
             ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.image_tag }}
-            ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ !contains(github.ref_name, '-') && format('{0}/{1}:latest', env.IMAGE_REGISTRY, env.IMAGE_NAME) || '' }}
           build-args: |
             PKG_VERSION=${{ steps.version.outputs.pkg_version }}
             EDGEOPS_CONSOLE_REPO=${{ env.EDGEOPS_CONSOLE_REPO }}
