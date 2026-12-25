@@ -40,6 +40,7 @@ const FleetKnowledgeManager = require('../../../src/data/managers/fleet-knowledg
 const RbacRoleManager = require('../../../src/data/managers/rbac-role-manager')
 const ErrorMessages = require('../../../src/helpers/error-messages')
 const RbacServiceAccountManager = require('../../../src/data/managers/rbac-service-account-manager')
+const NatsCaService = require('../../../src/services/nats-ca-service')
 const NatsAuthService = require('../../../src/services/nats-auth-service')
 const Errors = require('../../../src/helpers/errors')
 
@@ -178,6 +179,18 @@ function stubUpdateMicroserviceDeps (sandbox, existing) {
   sandbox.stub(VolumeMappingManager, 'findAll').resolves([])
   stubServiceAccountDeps(sandbox)
   stubChildTableDeps(sandbox)
+}
+
+/** Fails like Sequelize does when a lookup value is undefined. */
+function stubStrictFogLookup (existing) {
+  FogManager.findOne.callsFake(async (where) => {
+    for (const [key, value] of Object.entries(where)) {
+      if (value === undefined) {
+        throw new Error(`WHERE parameter "${key}" has invalid "undefined" value`)
+      }
+    }
+    return { uuid: where.uuid || existing.iofogUuid, archId: 1, name: 'edge-1', availableRuntimes: [] }
+  })
 }
 
 describe('Microservices Service', () => {
@@ -364,6 +377,13 @@ describe('Microservices Service', () => {
       expect(MicroserviceManager.create).to.have.been.calledOnce
       expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledOnce
       expect(result).to.eql({ uuid: msvcUuid, name: 'new-msvc' })
+    })
+
+    it('rejects a microservice without an agent', () => {
+      const { iofogUuid, ...withoutAgent } = microserviceData
+      stubStrictFogLookup({ iofogUuid })
+      return expect($service.createMicroserviceEndPoint(withoutAgent, isCLI, transaction))
+        .to.be.rejectedWith(Errors.ValidationError, /Invalid ioFog UUID/)
     })
 
     context('when the application has NATS access and the microservice does not', () => {
@@ -696,6 +716,98 @@ describe('Microservices Service', () => {
       })
     })
 
+    context('when the update names neither a log size nor a service account', () => {
+      def('updateData', () => ({ cmd: ['run'] }))
+
+      beforeEach(() => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+      })
+
+      it('keeps the current log size', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(undefined)
+      })
+
+      it('keeps the current role', async () => {
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.not.have.been.called
+      })
+
+      it('creates a missing service account with the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves(null)
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update sets a log size and an empty service account', () => {
+      def('updateData', () => ({ logSize: 20, serviceAccount: {} }))
+
+      it('stores the log size and goes back to the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(20)
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update names an agent that does not exist', () => {
+      const lookups = { iofogUuid: 'no-such-uuid', agentName: 'no-such-agent' }
+
+      Object.entries(lookups).forEach(([field, value]) => {
+        it(`rejects an unknown ${field} and changes nothing`, async () => {
+          FogManager.findOne.resolves(null)
+          await expect($service.updateMicroserviceEndPoint(msvcUuid, { cmd: ['run'], [field]: value }, isCLI, transaction))
+            .to.be.rejectedWith(Errors.ValidationError, value)
+          expect(MicroserviceManager.updateAndFind).to.not.have.been.called
+        })
+      })
+    })
+
+    context('when the update names no agent', () => {
+      const images = [{ containerImage: 'nginx:2', archId: 1 }]
+
+      def('updateData', () => ({ images }))
+
+      beforeEach(() => {
+        stubStrictFogLookup(existing)
+        $sandbox.stub(CatalogItemImageManager, 'delete').resolves()
+        $sandbox.stub(CatalogItemImageManager, 'bulkCreate').resolves()
+      })
+
+      it('updates the images and keeps the microservice on its agent', async () => {
+        await $subject
+
+        expect(CatalogItemImageManager.bulkCreate).to.have.been.calledWith([sinon.match(images[0])], transaction)
+        const update = MicroserviceManager.updateAndFind.firstCall.args[1]
+        expect(update.rebuild).to.equal(true)
+        expect(update.iofogUuid).to.equal(undefined)
+      })
+
+      context('with an extra host on the same agent', () => {
+        def('updateData', () => ({ extraHosts: [{ name: 'db', address: '${Apps.my-app.db.local}' }] })) // eslint-disable-line no-template-curly-in-string
+
+        beforeEach(() => {
+          $sandbox.stub(MicroserviceExtraHostManager, 'create').resolves()
+          $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        })
+
+        it('checks the extra host against the current agent', async () => {
+          await $subject
+          expect(MicroserviceExtraHostManager.create).to.have.been.calledWith(
+            sinon.match({ name: 'db', targetFogUuid: existing.iofogUuid }),
+            transaction
+          )
+        })
+      })
+    })
+
     context('when renaming', () => {
       def('updateData', () => ({ name: 'new-name' }))
 
@@ -731,6 +843,24 @@ describe('Microservices Service', () => {
             items: [{ name: 'test-model' }]
           }
         })
+      })
+
+      it('moves the microservice to the agent named next to the template', async () => {
+        FogManager.findOne.callsFake(async (where) => ({
+          uuid: where.name === 'edge-2' ? 'fog-uuid-2' : where.uuid, archId: 1, name: 'edge-2', availableRuntimes: []
+        }))
+        $sandbox.stub(MicroserviceStatusManager, 'update').resolves()
+        await $service.updateMicroserviceEndPoint(msvcUuid, { ...$updateData, agentName: 'edge-2' }, isCLI, transaction)
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].iofogUuid).to.equal('fog-uuid-2')
+      })
+
+      it('sets the default role when the template has none', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
       })
 
       it('expands the template and preserves identity from the existing microservice', async () => {
@@ -812,6 +942,7 @@ describe('Microservices Service', () => {
         $sandbox.stub(NatsAuthService, 'reissueUserForMicroservice').resolves()
         $sandbox.stub(NatsAuthService, 'ensureUserForMicroservice').resolves()
         $sandbox.stub(MicroserviceEnvManager, 'delete').resolves()
+        $sandbox.stub(NatsCaService, 'removeCaMount').resolves()
         $sandbox.stub(VolumeMountService, 'unlinkVolumeMountEndpoint').resolves()
         $sandbox.stub(MicroserviceManager, 'update').resolves()
       })
@@ -822,7 +953,9 @@ describe('Microservices Service', () => {
         expect(NatsAuthService.revokeMicroserviceUser).to.have.been.calledOnceWith(msvcUuid, transaction)
         expect(NatsAuthService.reissueUserForMicroservice).to.not.have.been.called
         expect(NatsAuthService.ensureUserForMicroservice).to.not.have.been.called
-        expect(MicroserviceEnvManager.delete).to.have.been.calledTwice
+        const removedKeys = MicroserviceEnvManager.delete.getCalls().map((call) => call.args[0].key)
+        expect(removedKeys).to.eql(['NATS_CREDS_PATH', 'NATS_SERVER_URL', 'NATS_CA_PATH'])
+        expect(NatsCaService.removeCaMount).to.have.been.calledOnceWith(sinon.match({ uuid: msvcUuid }), transaction)
         expect(VolumeMappingManager.delete).to.have.been.calledOnce
       })
     })
@@ -960,6 +1093,98 @@ describe('Microservices Service', () => {
         sinon.match({ schedule: 0 }),
         transaction
       )
+    })
+
+    context('when the update names neither a log size nor a service account', () => {
+      def('updateData', () => ({ cmd: ['run'] }))
+
+      beforeEach(() => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+      })
+
+      it('keeps the current log size', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(undefined)
+      })
+
+      it('keeps the current role', async () => {
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.not.have.been.called
+      })
+
+      it('creates a missing service account with the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves(null)
+        await $subject
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update sets a log size and an empty service account', () => {
+      def('updateData', () => ({ logSize: 20, serviceAccount: {} }))
+
+      it('stores the log size and goes back to the default role', async () => {
+        RbacServiceAccountManager.findOneByMicroserviceUuid.resolves({ id: 1, roleRef: { kind: 'Role', name: 'viewer' } })
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].logSize).to.equal(20)
+        expect(RbacServiceAccountManager.createServiceAccount).to.have.been.calledWith(
+          sinon.match({ roleRef: { kind: 'Role', name: 'microservice' } }),
+          transaction
+        )
+      })
+    })
+
+    context('when the update names an agent that does not exist', () => {
+      const lookups = { iofogUuid: 'no-such-uuid', agentName: 'no-such-agent' }
+
+      Object.entries(lookups).forEach(([field, value]) => {
+        it(`rejects an unknown ${field} and changes nothing`, async () => {
+          FogManager.findOne.resolves(null)
+          await expect($service.updateSystemMicroserviceEndPoint(msvcUuid, { cmd: ['run'], [field]: value }, isCLI, transaction))
+            .to.be.rejectedWith(Errors.ValidationError, value)
+          expect(MicroserviceManager.updateAndFind).to.not.have.been.called
+        })
+      })
+    })
+
+    context('when the update names no agent', () => {
+      const images = [{ containerImage: 'nginx:2', archId: 1 }]
+
+      def('updateData', () => ({ images }))
+
+      beforeEach(() => {
+        stubStrictFogLookup(existing)
+        $sandbox.stub(CatalogItemImageManager, 'delete').resolves()
+        $sandbox.stub(CatalogItemImageManager, 'bulkCreate').resolves()
+      })
+
+      it('updates the images and keeps the microservice on its agent', async () => {
+        await $subject
+
+        expect(CatalogItemImageManager.bulkCreate).to.have.been.calledWith([sinon.match(images[0])], transaction)
+        const update = MicroserviceManager.updateAndFind.firstCall.args[1]
+        expect(update.rebuild).to.equal(true)
+        expect(update.iofogUuid).to.equal(undefined)
+      })
+
+      context('with an extra host on the same agent', () => {
+        def('updateData', () => ({ extraHosts: [{ name: 'db', address: '${Apps.my-app.db.local}' }] })) // eslint-disable-line no-template-curly-in-string
+
+        beforeEach(() => {
+          $sandbox.stub(MicroserviceExtraHostManager, 'create').resolves()
+          $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        })
+
+        it('checks the extra host against the current agent', async () => {
+          await $subject
+          expect(MicroserviceExtraHostManager.create).to.have.been.calledWith(
+            sinon.match({ name: 'db', targetFogUuid: existing.iofogUuid }),
+            transaction
+          )
+        })
+      })
     })
 
     context('when a controller microservice is sent a shared volume', () => {

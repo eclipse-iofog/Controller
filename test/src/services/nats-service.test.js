@@ -12,6 +12,7 @@ const MicroserviceManager = require('../../../src/data/managers/microservice-man
 const VolumeMappingManager = require('../../../src/data/managers/volume-mapping-manager')
 const VolumeMountService = require('../../../src/services/volume-mount-service')
 const ConfigMapService = require('../../../src/services/config-map-service')
+const NatsAccountDeleteClaimManager = require('../../../src/data/managers/nats-account-delete-claim-manager')
 const ConfigMapManager = require('../../../src/data/managers/config-map-manager')
 const NatsAuthService = require('../../../src/services/nats-auth-service')
 const SecretService = require('../../../src/services/secret-service')
@@ -21,9 +22,15 @@ const ApplicationManager = require('../../../src/data/managers/application-manag
 const ChangeTrackingService = require('../../../src/services/change-tracking-service')
 const ReconcileOutboxManager = require('../../../src/data/managers/reconcile-outbox-manager')
 const NatsReconcileTaskManager = require('../../../src/data/managers/nats-reconcile-task-manager')
+const MicroserviceHealthCheckManager = require('../../../src/data/managers/microservice-healthcheck-manager')
+const MicroservicesService = require('../../../src/services/microservices-service')
 
 describe('NATS Service', () => {
   def('sandbox', () => sinon.createSandbox())
+
+  beforeEach(() => {
+    $sandbox.stub(NatsAccountDeleteClaimManager, 'findAll').resolves([])
+  })
 
   afterEach(() => $sandbox.restore())
 
@@ -64,31 +71,25 @@ describe('NATS Service', () => {
       expect(SecretService.deleteSecretEndpoint).to.have.been.called
     })
 
-    it('reloads a remaining server when its only peer is removed', async () => {
-      const removed = { id: 77, isLeaf: false, isHub: false, iofogUuid: 'gone', host: '10.0.0.9', clusterPort: 6222 }
+    it('queues peer removal and a config update for the other servers, without a rebuild', async () => {
+      const removed = { id: 77, isLeaf: false, isHub: false, iofogUuid: fog.uuid, host: '10.0.0.9', clusterPort: 6222 }
       const peer = { id: 3, isLeaf: false, isHub: false, iofogUuid: 'peer', host: '10.0.0.3', clusterPort: 6222 }
       NatsInstanceManager.findByFog.resolves(removed)
-      NatsInstanceManager.findAll.resetBehavior()
-      NatsInstanceManager.findAll
-        .onCall(0).resolves([removed, peer])
-        .onCall(1).resolves([peer])
-        .onCall(2).resolves([peer])
-      $sandbox.stub(NatsConnectionManager, 'findAllWithNats')
-        .onCall(0).resolves([{ dest: { id: removed.id, isLeaf: false, host: removed.host, clusterPort: 6222 } }])
-        .onCall(1).resolves([])
-      $sandbox.stub(MicroserviceManager, 'findOne').resolves({ uuid: 'ms-peer' })
+      NatsInstanceManager.findAll.resolves([peer])
       $sandbox.stub(MicroserviceManager, 'update').resolves()
-      $sandbox.stub(ChangeTrackingService, 'update').resolves()
       $sandbox.stub(NatsAuthService, 'deleteServerSysUserForFog').resolves()
       $sandbox.stub(ReconcileOutboxManager, 'enqueueNats').resolves()
+      $sandbox.stub(ReconcileOutboxManager, 'enqueueNatsPeerRemoval').resolves()
 
       await NatsService.cleanupNatsForFogDb(fog, transaction)
 
-      expect(MicroserviceManager.update).to.have.been.calledWith(
-        { uuid: 'ms-peer' },
-        { rebuild: true },
-        transaction
+      expect(ReconcileOutboxManager.enqueueNatsPeerRemoval).to.have.been.calledOnceWith(
+        { serverName: fog.name, fogUuid: fog.uuid }, transaction
       )
+      expect(ReconcileOutboxManager.enqueueNats).to.have.been.calledOnceWith(
+        { reason: 'server-deleted', fogUuids: ['peer'] }, transaction
+      )
+      expect(MicroserviceManager.update).to.not.have.been.called
     })
   })
 
@@ -101,6 +102,16 @@ describe('NATS Service', () => {
       expect(content).to.not.include('cluster {')
       expect(content).to.include('port:')
       expect(content).to.include('jetstream')
+    })
+
+    it('every server and leaf template lets the resolver accept delete claims', () => {
+      const fs = require('fs')
+      const path = require('path')
+      for (const name of ['server.conf', 'server-no-cluster.conf', 'leaf.conf']) {
+        const content = fs.readFileSync(path.join(__dirname, '../../../src/templates/nats', name), 'utf8')
+        expect(content, name).to.match(/^\s*allow_delete:\s*true\s*$/m)
+        expect(content, name).to.not.match(/allow_delete:\s*false/)
+      }
     })
   })
 
@@ -253,6 +264,40 @@ describe('NATS Service', () => {
     })
   })
 
+  describe('NATS microservice health check', () => {
+    const transaction = {}
+    const healthUrl = /curl -f 'http:\/\/localhost:8222\/healthz\?js-enabled-only=true'/
+
+    beforeEach(() => {
+      $sandbox.stub(ApplicationManager, 'findOne').resolves({ id: 5, isSystem: true })
+      $sandbox.stub(MicroserviceManager, 'findOne').callsFake(async ({ name }) => name === 'nats' ? { uuid: 'nats-ms', name } : null)
+      $sandbox.stub(MicroserviceManager, 'update').resolves()
+      $sandbox.stub(MicroservicesService, 'injectServiceAccountVolume').resolves({ created: false })
+      $sandbox.stub(MicroservicesService, 'createOrUpdateServiceAccountForMicroservice').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'findOne').resolves(null)
+      $sandbox.stub(MicroserviceHealthCheckManager, 'create').resolves()
+      $sandbox.stub(MicroserviceHealthCheckManager, 'update').resolves()
+    })
+
+    it('does not depend on the streams of deleted accounts', async () => {
+      await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      expect(JSON.parse(MicroserviceHealthCheckManager.create.firstCall.args[0].test)[1]).to.match(healthUrl)
+    })
+
+    it('replaces the stored check of an existing server without a rebuild', async () => {
+      MicroserviceHealthCheckManager.findOne.resolves({ id: 1, test: '["CMD-SHELL","curl -f http://localhost:8222/healthz"]' })
+
+      const microservice = await NatsService._ensureNatsMicroservice({ uuid: 'fog-1', name: 'edge-1' }, 'server', transaction)
+
+      const [where, values] = MicroserviceHealthCheckManager.update.firstCall.args
+      expect(where).to.eql({ microserviceUuid: 'nats-ms' })
+      expect(JSON.parse(values.test)[1]).to.match(healthUrl)
+      expect(microservice).to.not.have.property('_volumeMappingCreated')
+      expect(MicroserviceManager.update).to.not.have.been.called
+    })
+  })
+
   describe('server mesh', () => {
     const transaction = {}
 
@@ -364,51 +409,20 @@ describe('NATS Service', () => {
       expect(content).to.include('routes:')
     })
 
-    it('reloads when a server gains or loses its only peer', () => {
-      expect(NatsService._clusterConfigRequiresRebuild([], ['nats://10.0.0.2:6222'])).to.equal(true)
-      expect(NatsService._clusterConfigRequiresRebuild(['nats://10.0.0.2:6222'], [])).to.equal(true)
-      expect(NatsService._clusterConfigRequiresRebuild([], [])).to.equal(false)
-      expect(NatsService._clusterConfigRequiresRebuild(
-        ['nats://10.0.0.2:6222'],
-        ['nats://10.0.0.2:6222']
-      )).to.equal(false)
-      expect(NatsService._clusterConfigRequiresRebuild(
-        ['nats://10.0.0.2:6222', 'nats://10.0.0.3:6222'],
-        ['nats://10.0.0.2:6222']
-      )).to.equal(true)
+    it('requires TLS on the client port of the hub and of system agents', () => {
+      expect(NatsService._clientTlsConfig({ isHub: true, isSystem: false })).to.match(/^tls: {$/m)
+      expect(NatsService._clientTlsConfig({ isHub: false, isSystem: true })).to.match(/^tls: {$/m)
+      expect(NatsService._clientTlsConfig({ isHub: false, isSystem: false })).to.equal('')
     })
 
-    it('patches the hub routes and rolls when a server becomes a leaf', () => {
-      const update = NatsService._controllerClusterRouteUpdate(
-        ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222'],
-        ['nats://10.0.0.1:6222']
-      )
-      expect(update.k8sHubPatch).to.eql(['nats://10.0.0.1:6222'])
-      expect(update.k8sRollout).to.equal(true)
-    })
+    it('returns the hub route list only when it changes', () => {
+      const one = ['nats://10.0.0.1:6222']
+      const two = ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222']
 
-    it('patches the hub routes without a rollout when a peer joins an existing cluster', () => {
-      const update = NatsService._controllerClusterRouteUpdate(
-        ['nats://10.0.0.1:6222'],
-        ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222']
-      )
-      expect(update.k8sHubPatch).to.eql(['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222'])
-      expect(update.k8sRollout).to.equal(false)
-    })
-
-    it('patches the hub routes and rolls when the first cluster route appears', () => {
-      const update = NatsService._controllerClusterRouteUpdate([], ['nats://10.0.0.2:6222'])
-      expect(update.k8sHubPatch).to.eql(['nats://10.0.0.2:6222'])
-      expect(update.k8sRollout).to.equal(true)
-    })
-
-    it('leaves the hub routes alone when the controller route list is unchanged', () => {
-      const update = NatsService._controllerClusterRouteUpdate(
-        ['nats://10.0.0.2:6222', 'nats://10.0.0.1:6222'],
-        ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222']
-      )
-      expect(update.k8sHubPatch).to.equal(null)
-      expect(update.k8sRollout).to.equal(false)
+      expect(NatsService._controllerClusterRouteUpdate(two, one)).to.eql(one)
+      expect(NatsService._controllerClusterRouteUpdate(one, two)).to.eql(two)
+      expect(NatsService._controllerClusterRouteUpdate([], one)).to.eql(one)
+      expect(NatsService._controllerClusterRouteUpdate([...two].reverse(), two)).to.equal(null)
     })
   })
 
@@ -890,6 +904,7 @@ describe('NATS Service', () => {
       $sandbox.stub(NatsAuthService, 'ensureLeafUserForAccount').resolves({
         user: { name: 'leaf-regional', credsSecretName: 'creds-regional' }
       })
+      $sandbox.stub(NatsAuthService, 'revokeStaleLeafUsersForFog').resolves(0)
       $sandbox.stub(NatsAuthService, 'ensureLeafSystemAccountUser').resolves({
         account: { name: 'SYS-leaf-regional' },
         user: { name: 'leaf-regional', credsSecretName: 'creds-sys' }
@@ -929,6 +944,8 @@ describe('NATS Service', () => {
         transaction,
         regional.natsMicroserviceUuid
       )
+      expect(NatsAuthService.revokeStaleLeafUsersForFog).to.have.been.calledOnceWith(regional, [70], transaction)
+      expect(NatsAuthService.revokeStaleLeafUsersForFog).to.have.been.calledBefore(NatsAuthService.ensureLeafUserForAccount)
       const created = ConfigMapService.createConfigMapEndpoint.firstCall.args[0]
       expect(created.data['billing/leaf-regional.creds']).to.equal('regional-cred-body')
       expect(Object.keys(created.data).some((key) => key.includes('factory'))).to.equal(false)
@@ -1307,6 +1324,53 @@ describe('NATS Service', () => {
       expect(NatsAuthService.ensureAccountForApplication).to.not.have.been.called
     })
 
+    describe('cluster advertise', () => {
+      function renderServer (hosts) {
+        NatsConnectionManager.findAllWithNats.resolves([{ dest: { id: 2, isLeaf: false, host: '10.0.0.2', clusterPort: 6222 } }])
+        return NatsService._renderAndPersistNatsConfig(
+          { uuid: 'fog-1', name: 'edge-1', natsMicroserviceUuid: 'ms-1', ...hosts },
+          { id: 1, isLeaf: false, serverPort: 4222, leafPort: 7422, clusterPort: 6333, mqttPort: 8883, httpPort: 8222 },
+          'nats-server-edge-1',
+          'nats-mqtt-edge-1',
+          'nats-server-conf-edge-1',
+          'server.conf',
+          '',
+          false,
+          true,
+          transaction
+        )
+      }
+
+      for (const [hosts, expected] of [
+        [{ host: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: 'edge-1.example.com', ipAddress: '10.0.0.10' }, 'edge-1.example.com:6333'],
+        [{ ipAddress: '10.0.0.10' }, '10.0.0.10:6333'],
+        [{ host: '2001:db8::1' }, '[2001:db8::1]:6333'],
+        [{ host: '[2001:db8::1]' }, '[2001:db8::1]:6333']
+      ]) {
+        it(`tells other servers ${expected} for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.match(/cluster: \{[^{]*\n {2}advertise: "/)
+          expect(rendered).to.include(`  advertise: "${expected}"\n`)
+        })
+      }
+
+      for (const hosts of [{}, { host: '0.0.0.0' }, { host: 'edge-1:80' }, { host: 'edge"1' }]) {
+        it(`leaves the line out for ${JSON.stringify(hosts)}`, async () => {
+          const rendered = await renderServer(hosts)
+          expect(rendered).to.include('cluster: {')
+          expect(rendered).to.not.include('advertise: "')
+          expect(rendered).to.not.include('$NATS_CLUSTER_ADVERTISE')
+        })
+      }
+
+      it('is not part of a leaf config', async () => {
+        const rendered = await renderLeaf()
+        expect(rendered).to.not.include('advertise: "')
+        expect(rendered).to.not.include('cluster: {')
+      })
+    })
+
     it('writes a changed leaf config without rebuilding the container', async () => {
       ConfigMapManager.getConfigMap.resolves({ data: { 'server.conf': 'port: 1\n' } })
 
@@ -1385,6 +1449,7 @@ describe('NATS Service', () => {
       $sandbox.stub(NatsConnectionManager, 'delete').resolves()
       $sandbox.stub(NatsInstanceManager, 'delete').resolves()
       $sandbox.stub(NatsAuthService, 'deleteServerSysUserForFog').resolves()
+      $sandbox.stub(ReconcileOutboxManager, 'enqueueNatsPeerRemoval').resolves()
       $sandbox.stub(MicroserviceManager, 'findAll').resolves([])
       $sandbox.stub(VolumeMappingManager, 'delete').resolves()
       $sandbox.stub(VolumeMountService, 'unlinkVolumeMountEndpoint').resolves()
@@ -1395,7 +1460,7 @@ describe('NATS Service', () => {
       return NatsServiceFresh
     }
 
-    it('cleanupNatsForFog applies K8s patch and rollout after runInTransaction', async () => {
+    it('cleanupNatsForFog applies the K8s patch after runInTransaction', async () => {
       stubKubernetesControlPlane()
       const fog = { uuid: 'fog-1', name: 'local-agent' }
       const natsInstance = { id: 77, isLeaf: false, isHub: false }
@@ -1419,14 +1484,11 @@ describe('NATS Service', () => {
       $sandbox.stub(k8sClient, 'patchConfigMap').callsFake(async () => {
         callOrder.push('k8s-patch')
       })
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').callsFake(async () => {
-        callOrder.push('k8s-rollout')
-      })
 
       await NatsServiceFresh.cleanupNatsForFog(fog)
 
       expect(txLabels).to.deep.equal(['nats.cleanupForFog'])
-      expect(callOrder).to.deep.equal(['tx-start', 'tx-end', 'k8s-get', 'k8s-patch', 'k8s-rollout'])
+      expect(callOrder).to.deep.equal(['tx-start', 'tx-end', 'k8s-get', 'k8s-patch'])
     })
 
     it('cleanupNatsForFog reuses parent transaction when provided', async () => {
@@ -1498,43 +1560,7 @@ describe('NATS Service', () => {
       expect(txLabels).to.deep.equal(['nats.ensure.certPrep', 'nats.ensure.authPrep', 'nats.ensure.topology'])
     })
 
-    it('rolls the NATS StatefulSet after a hub route patch that removes a peer', async () => {
-      stubKubernetesControlPlane()
-      const callOrder = []
-      const NatsServiceFresh = loadNatsServiceWithTxStub(async (fn, runOptions = {}) => {
-        if (runOptions.label === 'nats.ensure.certPrep') {
-          return { serverCertName: 'cert', mqttCertName: 'mqtt', jetstreamKey: { secretName: 'jsk', jsk: 'key' } }
-        }
-        if (runOptions.label === 'nats.ensure.authPrep') {
-          return { mode: 'leaf', isHub: false, isLeaf: true }
-        }
-        if (runOptions.label === 'nats.ensure.topology') {
-          return {
-            microservice: { uuid: 'ms-1' },
-            k8sHubPatch: ['nats://10.0.0.1:6222'],
-            k8sRollout: true
-          }
-        }
-        return fn({})
-      })
-      $sandbox.stub(k8sClient, 'getConfigMap').callsFake(async () => {
-        callOrder.push('k8s-get')
-        return { data: { 'server.conf': 'routes: ["nats://10.0.0.1:6222","nats://10.0.0.2:6222"]' } }
-      })
-      $sandbox.stub(k8sClient, 'patchConfigMap').callsFake(async () => {
-        callOrder.push('k8s-patch')
-      })
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').callsFake(async () => {
-        callOrder.push('k8s-rollout')
-      })
-
-      await NatsServiceFresh.ensureNatsForFog({ uuid: 'fog-1', name: 'local-agent' }, { mode: 'leaf' })
-
-      expect(callOrder).to.deep.equal(['k8s-get', 'k8s-patch', 'k8s-rollout'])
-      expect(k8sClient.rolloutStatefulSet).to.have.been.calledOnceWith('nats')
-    })
-
-    it('patches hub routes without rolling when a peer joins an existing cluster', async () => {
+    it('patches the hub routes when the route list changes', async () => {
       stubKubernetesControlPlane()
       const NatsServiceFresh = loadNatsServiceWithTxStub(async (fn, runOptions = {}) => {
         if (runOptions.label === 'nats.ensure.certPrep') {
@@ -1546,8 +1572,7 @@ describe('NATS Service', () => {
         if (runOptions.label === 'nats.ensure.topology') {
           return {
             microservice: { uuid: 'ms-1' },
-            k8sHubPatch: ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222'],
-            k8sRollout: false
+            k8sHubPatch: ['nats://10.0.0.1:6222', 'nats://10.0.0.2:6222']
           }
         }
         return fn({})
@@ -1556,12 +1581,10 @@ describe('NATS Service', () => {
         data: { 'server.conf': 'routes: ["nats://10.0.0.1:6222"]' }
       })
       $sandbox.stub(k8sClient, 'patchConfigMap').resolves()
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').resolves()
 
       await NatsServiceFresh.ensureNatsForFog({ uuid: 'fog-1', name: 'local-agent' }, { mode: 'server' })
 
       expect(k8sClient.patchConfigMap).to.have.been.calledOnce
-      expect(k8sClient.rolloutStatefulSet).to.not.have.been.called
     })
 
     it('reconcileResolverArtifacts applies JWT bundle K8s patch after runInTransaction', async () => {
@@ -1586,9 +1609,9 @@ describe('NATS Service', () => {
       $sandbox.stub(ConfigMapService, 'createConfigMapEndpoint').resolves({ name: 'iofog-nats-jwt-bundle' })
       $sandbox.stub(k8sClient, 'getConfigMap').callsFake(async () => {
         callOrder.push('k8s-get')
-        return null
+        return { data: {} }
       })
-      $sandbox.stub(k8sClient, 'patchConfigMap').callsFake(async () => {
+      $sandbox.stub(k8sClient, 'replaceConfigMapData').callsFake(async () => {
         callOrder.push('k8s-patch')
       })
 
@@ -1648,7 +1671,7 @@ describe('NATS Service', () => {
       expect(replaced.content).to.equal(undefined)
     })
 
-    it('patches the hub operator line without rolling the StatefulSet', async () => {
+    it('patches the hub operator line', async () => {
       stubReconcileDb()
       $sandbox.stub(NatsOperatorManager, 'findOne').resolves({ jwt: 'NEWJWT' })
       const NatsServiceFresh = loadNatsServiceWithTxStub(async (fn) => fn({}))
@@ -1659,7 +1682,6 @@ describe('NATS Service', () => {
         return { data: { 'SYS.jwt': 'SYSJWT' } }
       })
       $sandbox.stub(k8sClient, 'patchConfigMap').resolves()
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').resolves()
 
       await NatsServiceFresh.reconcileResolverArtifacts({})
 
@@ -1667,7 +1689,6 @@ describe('NATS Service', () => {
       expect(operatorPatch).to.not.equal(undefined)
       expect(operatorPatch.args[1].data['server.conf']).to.include('operator = NEWJWT')
       expect(operatorPatch.args[1].data['server.conf']).to.include('routes: ["nats://10.0.0.1:6222"]')
-      expect(k8sClient.rolloutStatefulSet).to.not.have.been.called
     })
 
     it('does not patch the hub config when the operator line already matches', async () => {
@@ -1681,13 +1702,11 @@ describe('NATS Service', () => {
         return { data: { 'SYS.jwt': 'SYSJWT' } }
       })
       $sandbox.stub(k8sClient, 'patchConfigMap').resolves()
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').resolves()
 
       await NatsServiceFresh.reconcileResolverArtifacts({})
 
       const operatorPatch = k8sClient.patchConfigMap.getCalls().find((call) => call.args[0] === 'iofog-nats-config')
       expect(operatorPatch).to.equal(undefined)
-      expect(k8sClient.rolloutStatefulSet).to.not.have.been.called
     })
 
     it('returns when the hub ConfigMap does not exist yet', async () => {
@@ -1696,13 +1715,11 @@ describe('NATS Service', () => {
       const NatsServiceFresh = loadNatsServiceWithTxStub(async (fn) => fn({}))
       $sandbox.stub(k8sClient, 'getConfigMap').resolves(null)
       $sandbox.stub(k8sClient, 'patchConfigMap').resolves()
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').resolves()
 
       await NatsServiceFresh.reconcileResolverArtifacts({})
 
       const operatorPatch = k8sClient.patchConfigMap.getCalls().find((call) => call.args[0] === 'iofog-nats-config')
       expect(operatorPatch).to.equal(undefined)
-      expect(k8sClient.rolloutStatefulSet).to.not.have.been.called
     })
 
     it('retries the operator line patch once after a conflict', async () => {
@@ -1724,13 +1741,11 @@ describe('NATS Service', () => {
           throw conflict
         }
       })
-      $sandbox.stub(k8sClient, 'rolloutStatefulSet').resolves()
 
       await NatsServiceFresh.reconcileResolverArtifacts({})
 
       const operatorPatches = k8sClient.patchConfigMap.getCalls().filter((call) => call.args[0] === 'iofog-nats-config')
       expect(operatorPatches).to.have.length(2)
-      expect(k8sClient.rolloutStatefulSet).to.not.have.been.called
     })
   })
 })

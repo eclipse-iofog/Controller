@@ -302,6 +302,8 @@ System images are selected by architecture id:
 
 The default image for every id is `ghcr.io/eclipse-iofog/router:latest`, `ghcr.io/eclipse-iofog/debugger:latest`, or `ghcr.io/eclipse-iofog/nats:latest`.
 
+Controller writes these images to the catalog when it starts and checks them at every heartbeat (`settings.controllerHeartbeatInterval`). When several Controllers share a database, only the longest-running one writes. During a rollout, the new images therefore apply after the last old Controller stops. A Controller that ends without a clean shutdown counts as running until it has missed three heartbeats (90 seconds by default). A Controller that restarts on the same host before that keeps its place. Each Controller needs its own host name. When an image changes, Controller rebuilds the microservices that use it, so the router and NATS containers on the agents restart.
+
 | YAML | Environment variable |
 |---|---|
 | `systemImages.router.1` | `ROUTER_IMAGE_1` |
@@ -333,7 +335,7 @@ The whole `vault:` block is commented out. These variables create it.
 |---|---|---|
 | `vault.enabled` | `false` | `VAULT_ENABLED` |
 | `vault.provider` | `hashicorp` | `VAULT_PROVIDER` |
-| `vault.basePath` | `pot/$namespace/secrets` | `VAULT_BASE_PATH` |
+| `vault.basePath` | `iofog/$namespace/secrets` | `VAULT_BASE_PATH` |
 | `vault.hashicorp.address` | `http://localhost:8200` | `VAULT_HASHICORP_ADDRESS` |
 | `vault.hashicorp.token` | empty | `VAULT_HASHICORP_TOKEN` |
 | `vault.hashicorp.mount` | `kv` | `VAULT_HASHICORP_MOUNT` |
@@ -370,7 +372,7 @@ The whole `otel:` block is commented out. Unlike every other section, a set `OTE
 | YAML | Default in the comment | Environment variable |
 |---|---|---|
 | `otel.enabled` | `false` | `ENABLE_TELEMETRY` |
-| `otel.serviceName` | `pot-controller` | `OTEL_SERVICE_NAME` |
+| `otel.serviceName` | `iofog-controller` | `OTEL_SERVICE_NAME` |
 | `otel.endpoint` | `http://localhost:4318/v1/traces` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `otel.protocol` | `http/protobuf` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
 | `otel.headers` | empty | `OTEL_EXPORTER_OTLP_HEADERS` |

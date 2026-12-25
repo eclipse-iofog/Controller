@@ -65,6 +65,10 @@ function buildAgentPropagationIdempotencyKey (payload = {}) {
   throw new Error(`Cannot build agent propagation idempotency key for scope: ${scope}`)
 }
 
+function buildNatsPeerRemovalIdempotencyKey (payload = {}) {
+  return `npr:${payload.serverName}`
+}
+
 function buildIdempotencyKey (kind, payload = {}) {
   switch (kind) {
     case 'fog_platform':
@@ -75,6 +79,8 @@ function buildIdempotencyKey (kind, payload = {}) {
       return buildNatsIdempotencyKey(payload)
     case 'agent_propagation':
       return buildAgentPropagationIdempotencyKey(payload)
+    case 'nats_peer_removal':
+      return buildNatsPeerRemovalIdempotencyKey(payload)
     default:
       throw new Error(`Unknown reconcile outbox kind: ${kind}`)
   }
@@ -86,5 +92,6 @@ module.exports = {
   buildServicePlatformIdempotencyKey,
   buildNatsIdempotencyKey,
   buildAgentPropagationIdempotencyKey,
+  buildNatsPeerRemovalIdempotencyKey,
   buildIdempotencyKey
 }

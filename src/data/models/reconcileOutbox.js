@@ -1,6 +1,6 @@
 'use strict'
 
-const RECONCILE_OUTBOX_KINDS = ['nats', 'fog_platform', 'service_platform', 'agent_propagation']
+const RECONCILE_OUTBOX_KINDS = ['nats', 'fog_platform', 'service_platform', 'agent_propagation', 'nats_peer_removal']
 
 module.exports = (sequelize, DataTypes) => {
   const ReconcileOutbox = sequelize.define('ReconcileOutbox', {

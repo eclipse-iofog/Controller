@@ -132,6 +132,33 @@ module.exports = [
     }
   },
   {
+    method: 'post',
+    path: '/api/v3/nats/hub/peers/remove',
+    middleware: async (req, res) => {
+      logger.apiReq(req)
+      const successCode = constants.HTTP_CODE_SUCCESS
+      const errorCodes = [
+        { code: constants.HTTP_CODE_UNAUTHORIZED, errors: [Errors.AuthenticationError] },
+        { code: constants.HTTP_CODE_BAD_REQUEST, errors: [Errors.ValidationError] },
+        { code: constants.HTTP_CODE_FORBIDDEN, errors: [Errors.ForbiddenError] },
+        { code: constants.HTTP_CODE_CONFLICT, errors: [Errors.ConflictError] }
+      ]
+      await rbacMiddleware.protect()(req, res, async () => {
+        const endpoint = ResponseDecorator.handleErrors(
+          NatsController.removeHubPeersEndPoint,
+          successCode,
+          errorCodes
+        )
+        const responseObject = await endpoint(req)
+        const user = req.kauth && req.kauth.grant && req.kauth.grant.access_token
+          ? req.kauth.grant.access_token.content.preferred_username
+          : 'system'
+        res.status(responseObject.code).send(responseObject.body)
+        logger.apiRes({ req, user, res, responseObject })
+      })
+    }
+  },
+  {
     method: 'get',
     path: '/api/v3/nats/accounts',
     middleware: async (req, res) => {

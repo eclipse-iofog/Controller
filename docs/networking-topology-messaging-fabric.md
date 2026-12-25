@@ -63,7 +63,7 @@ For one agent, reconcile does this without further input:
 6. Builds the account-JWT bundle the resolver directory needs, and mounts it.
 7. Mounts the TLS secrets and, for a server, the system-user credentials.
 8. For a leaf, creates the upstream leaf connections, the per-account leaf users, and a creds ConfigMap.
-9. Publishes the NATS ports on the microservice and adds a health check against `http://localhost:8222/healthz`.
+9. Publishes the NATS ports on the microservice and adds a health check against `http://localhost:8222/healthz?js-enabled-only=true`. It fails when the server does not accept connections or JetStream is off. It does not check streams, consumers or the JetStream leader. For those, call `/healthz` without the parameter: after an application is deleted, that call can fail for up to an hour, until the server purges the application's streams.
 
 The container is not host-networked. Ports are published on the microservice. It receives `NET_RAW` and a service account.
 
@@ -80,17 +80,17 @@ Two certificate authorities are created on first use. Both are self-signed and v
 | CA | Certificate | Hosts | Used for |
 |---|---|---|---|
 | `nats-site-ca` | `nats-server-{agentName}` | Agent `host`, or `localhost` | Cluster TLS, leafnode TLS, and the certificate a leaf presents upstream |
-| `default-nats-local-ca` | `nats-mqtt-server-{agentName}` | Those hosts plus `nats.default.svc.bridge.local` | MQTT |
+| `default-nats-local-ca` | `nats-mqtt-server-{agentName}` | Agent `host`, `nats.default.svc.bridge.local`, `localhost` and `127.0.0.1` | Client port and MQTT |
 
 Secrets are mounted at `/etc/nats/certs/{certificateName}/` with `ca.crt`, `tls.crt`, and `tls.key`.
 
-If the host changes, or the NATS role crosses `none`, Controller reissues the certificate and flags `volumeMounts`.
+If the certificate lacks a host in this table, or the NATS role crosses `none`, Controller reissues it and flags `volumeMounts`.
 
 What is protected:
 
 | Path | Protection |
 |---|---|
-| Client port `4222` | Operator mode. Clients authenticate with a user JWT. The generated config does not put a TLS stanza on this port. Workload creds are issued automatically. See [nats-access.md](nats-access.md). |
+| Client port `4222` | Operator mode. Clients authenticate with a user JWT. The hub and system agents require TLS, with the `nats-mqtt-server-{agentName}` certificate. Other agents don't use TLS on this port, which serves clients on the same host. Workload creds are issued automatically. See [nats-access.md](nats-access.md). |
 | Cluster (servers) | TLS, `verify: true`, `handshake_first: true` |
 | Leafnode listener | TLS, `verify: true`, `handshake_first: true`. Servers and leaves both listen. Advertise is the agent host. |
 | Leaf remotes | TLS, `verify: true`, `handshake_first: true`. Each address is `tls://{upstreamHost}:{leafPort}`, and every address for one account sits on one remote. |
@@ -109,6 +109,8 @@ There is no shared NATS password and no token in the server config. The operator
 operator: <operator JWT>
 system_account: <SYS public key>
 
+tls: { ca/cert/key from nats-mqtt-server-<name> }   # hub and system agents only
+
 jetstream: {
   store_dir: /home/runner/data
   domain: "<namespace>"
@@ -118,6 +120,7 @@ jetstream: {
 
 cluster: {
   port: 6222
+  advertise: "<agent host>:6222"
   routes: ["nats://<each other server host>:6222"]
   tls: { verify: true, handshake_first: true, ca/cert/key from nats-server-<name> }
 }
@@ -146,7 +149,26 @@ A server also gets a system user (`admin-hub` on the hub, `admin-server-{agent}`
 
 `upstreamNatsServers` on a server does not choose peers. Controller stores one connection each way between every pair of servers and none from a server to itself. Cluster `routes` are the other servers' `nats://host:6222` values, taken from that mesh. A peer with no host is skipped. A server with no peers renders the no-cluster template, which has no `cluster` block and no route to itself.
 
-When a server is added or removed, Controller repairs that mesh and reconciles the other servers. Growing the cluster from one member to many rebuilds the local NATS container so it switches to the clustered config. On Kubernetes, routes that contain `nats-headless` are left in place and the agent servers are appended.
+When a server is added or removed, Controller repairs that mesh and reconciles the other servers. The NATS image reloads the new routes. When the `cluster` block appears or disappears, it restarts the server inside the container. On Kubernetes, routes that contain `nats-headless` are left in place and the agent servers are appended.
+
+### Removed servers and JetStream
+
+When an agent with a server is deleted, or changes to `leaf` or `none`, Controller also removes its server from the JetStream cluster. Without that, JetStream keeps counting it when it needs a majority. Controller tries again for 7 days, first after 15 seconds and then up to every 10 minutes. In that time it also removes a server that joins again because its agent was offline.
+
+If deleted agents took the majority away, JetStream has no leader and refuses the removal. Controller then lowers the majority so the remaining servers can elect a leader. It does this only when every server that stays answers, so every missing server is one you deleted. A stream that had most of its replicas on the deleted servers can stay unavailable.
+
+Servers of agents that were deleted before v3.9.7 are not removed by themselves. `nats server report jetstream` with a system user shows them as offline members. After a restart of the cluster it can show only a peer ID in place of the name. Remove such a server by the name of its old agent:
+
+```http
+POST /api/v3/nats/hub/peers/remove
+Authorization: Bearer <admin-token>
+
+{ "servers": ["old-agent"] }
+```
+
+Controller refuses the name of an agent that runs a NATS server now, a hub pod within the replica count, and any server that is online. Without Kubernetes, it refuses the call when the hub is not one of its agents. A name in `notMembers` was not a member, so check its spelling. The call needs a JetStream leader and returns 503 without one. In that case, create an agent with the old name and `natsMode: server`, wait until its `platformStatus` is `Ready`, then delete it. Do this for every old agent that is still counted. Controller then treats them as deleted agents, as described above.
+
+When one server is left, it runs without a cluster. Streams with one replica on that server keep working. NATS doesn't load streams with two or more replicas there. Set `num_replicas` to 1 on those streams before you remove the second-to-last server.
 
 ---
 

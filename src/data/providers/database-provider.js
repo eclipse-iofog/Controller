@@ -21,7 +21,7 @@ function sqliteClose (db) {
   })
 }
 
-const SCHEMA_VERSIONS = ['3.8.0', '3.9.0', '3.9.3', '3.9.4']
+const SCHEMA_VERSIONS = ['3.8.0', '3.9.0', '3.9.3', '3.9.4', '3.9.7']
 const BASELINE_VERSION = '3.9.4'
 
 function compareVersions (left, right) {
@@ -99,6 +99,14 @@ function baselineSeederSqlPath (provider) {
     postgres: 'postgres/db_seeder_pg_baseline_v3.9.4.sql'
   }[provider]
   return path.resolve(__dirname, '../seeders', relative)
+}
+
+function readSeederSqlFile (filePath) {
+  if (!fs.existsSync(filePath)) {
+    logger.info(`No seed data at ${path.basename(filePath)}`)
+    return ''
+  }
+  return fs.readFileSync(filePath).toString()
 }
 
 function readSqlFile (filePath) {
@@ -448,7 +456,7 @@ class DatabaseProvider {
       return
     }
 
-    const sql = readSqlFile(seederSqlPath('sqlite', version))
+    const sql = readSeederSqlFile(seederSqlPath('sqlite', version))
     await sqliteRun(db, 'BEGIN TRANSACTION')
     try {
       await this.applySqliteStatements(db, sql)
@@ -519,7 +527,6 @@ class DatabaseProvider {
       const currentVersion = await this.checkMigrationVersion(db, 'sqlite')
       if (shouldApplyBaseline(currentVersion, options.untilVersion)) {
         await this.applySqliteBaseline(db)
-        return
       }
       for (const version of versionsToApply(options.untilVersion)) {
         await this.applySqliteMigrationIfNeeded(db, version)
@@ -589,7 +596,7 @@ class DatabaseProvider {
       return
     }
 
-    const sql = readSqlFile(seederSqlPath('mysql', version))
+    const sql = readSeederSqlFile(seederSqlPath('mysql', version))
     await db.query('START TRANSACTION')
     try {
       await this.applyMysqlStatements(db, sql)
@@ -650,7 +657,6 @@ class DatabaseProvider {
     const currentVersion = await this.checkMigrationVersion(db, 'mysql')
     if (shouldApplyBaseline(currentVersion, options.untilVersion)) {
       await this.applyMysqlBaseline(db)
-      return
     }
     for (const version of versionsToApply(options.untilVersion)) {
       await this.applyMysqlMigrationIfNeeded(db, version)
@@ -715,7 +721,7 @@ class DatabaseProvider {
       return
     }
 
-    const sql = readSqlFile(seederSqlPath('postgres', version))
+    const sql = readSeederSqlFile(seederSqlPath('postgres', version))
     await db.query('BEGIN')
     try {
       await this.applyPostgresStatements(db, sql)
@@ -776,7 +782,6 @@ class DatabaseProvider {
     const currentVersion = await this.checkMigrationVersion(db, 'postgres')
     if (shouldApplyBaseline(currentVersion, options.untilVersion)) {
       await this.applyPostgresBaseline(db)
-      return
     }
     for (const version of versionsToApply(options.untilVersion)) {
       await this.applyPostgresMigrationIfNeeded(db, version)

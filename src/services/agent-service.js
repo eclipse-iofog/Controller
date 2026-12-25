@@ -6,6 +6,8 @@ const logger = require('../logger')
 
 const TransactionDecorator = require('../decorators/transaction-decorator')
 const FogProvisionKeyManager = require('../data/managers/iofog-provision-key-manager')
+const NatsInstanceManager = require('../data/managers/nats-instance-manager')
+const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manager')
 const FogManager = require('../data/managers/iofog-manager')
 const FogPlatformStatusManager = require('../data/managers/fog-platform-status-manager')
 const FogKeyService = require('../services/iofog-key-service')
@@ -678,6 +680,10 @@ const getAgentChangeVersionCommand = async function (fog, transaction) {
 }
 
 const deleteNode = async function (fog, transaction) {
+  const nats = await NatsInstanceManager.findByFog(fog.uuid, transaction)
+  if (nats && !nats.isLeaf) {
+    await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: fog.name, fogUuid: fog.uuid }, transaction)
+  }
   await FogManager.delete({
     uuid: fog.uuid
   }, transaction)

@@ -36,7 +36,7 @@ In external mode:
 |----------|----------|---------|
 | `AUTH_MODE` | Yes | `external` |
 | `OIDC_ISSUER_URL` | Yes | Full issuer URL (see [providers](external-oidc-providers.md)) |
-| `OIDC_CLIENT_ID` | Yes | `pot-controller` |
+| `OIDC_CLIENT_ID` | Yes | `controller` |
 | `OIDC_CLIENT_SECRET` | Yes | Confidential client secret |
 | `CONTROLLER_PUBLIC_URL` | Yes | `https://controller.example.com` |
 | `CONSOLE_URL` | Yes (browser login) | `https://console.example.com` |

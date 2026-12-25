@@ -1,4 +1,4 @@
-const { createOperator, createAccount, createUser, fromSeed, encodeOperator, encodeAccount, encodeUser, fmtCreds } = require('@nats-io/jwt')
+const { createOperator, createAccount, createUser, fromSeed, encodeOperator, encodeAccount, encodeUser, encodeGeneric, fmtCreds } = require('@nats-io/jwt')
 const AppHelper = require('../helpers/app-helper')
 const Errors = require('../helpers/errors')
 const ErrorMessages = require('../helpers/error-messages')
@@ -7,6 +7,7 @@ const SecretService = require('./secret-service')
 const ApplicationManager = require('../data/managers/application-manager')
 const NatsOperatorManager = require('../data/managers/nats-operator-manager')
 const NatsAccountManager = require('../data/managers/nats-account-manager')
+const NatsAccountDeleteClaimManager = require('../data/managers/nats-account-delete-claim-manager')
 const NatsUserManager = require('../data/managers/nats-user-manager')
 const NatsAccountRuleManager = require('../data/managers/nats-account-rule-manager')
 const NatsUserRuleManager = require('../data/managers/nats-user-rule-manager')
@@ -16,7 +17,7 @@ const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manage
 const { runInTransaction, PRIORITY_BACKGROUND, schedulePostCommitBackground } = require('../helpers/transaction-runner')
 const logger = require('../logger')
 const NatsSystemRules = require('../config/nats-system-rules')
-const { slugifyName } = require('../helpers/system-naming')
+const { slugifyName, getSystemMicroserviceName } = require('../helpers/system-naming')
 
 const OPERATOR_SEED_SECRET = 'nats-operator-seed'
 const SYSTEM_ACCOUNT_NAME = 'SYS'
@@ -30,6 +31,9 @@ const leafSystemAccountUserName = (fog) => `admin-leaf-${slugifyName(fog.name)}`
 const accountSeedSecretName = (applicationName) => `nats-account-seed-${slugifyName(applicationName)}`
 const mqttBearerSecretName = (applicationName, userName) => `nats-mqtt-creds-${slugifyName(applicationName)}-${slugifyName(userName)}`
 const microserviceCredsSecretName = (applicationName, microserviceName) => `nats-creds-${slugifyName(applicationName)}-${slugifyName(microserviceName)}`
+const DELETE_CLAIM_RETENTION_DAYS = 30
+const DELETE_CLAIM_BUNDLE_SUFFIX = '.delete-claim'
+const ACCOUNT_PUBLIC_KEY_PATTERN = /^A[A-Z2-7]{55}$/
 const CONTROLLER_NATS_ACCOUNT_NAME = 'controller'
 const CONTROLLER_NATS_USER_NAME = 'controller'
 const controllerNatsCredsSecretName = () => `nats-creds-${slugifyName(CONTROLLER_NATS_ACCOUNT_NAME)}-${slugifyName(CONTROLLER_NATS_USER_NAME)}`
@@ -287,6 +291,31 @@ async function _upsertOpaqueSecret (name, data, transaction) {
 
 const Transaction = require('sequelize/lib/transaction')
 
+async function _loadOperatorKeyPair (transaction) {
+  const operator = await ensureOperator(transaction)
+  const operatorSeed = await _loadSeedFromSecret(operator.seedSecretName, transaction)
+  return fromSeed(new TextEncoder().encode(operatorSeed))
+}
+
+/**
+ * Sign a NATS account delete claim, the request nats-server accepts on
+ * $SYS.REQ.CLAIMS.DELETE: a generic JWT whose subject and issuer are the
+ * operator, listing the account public keys under "accounts". It does not
+ * expire; its issue time is the delete time.
+ */
+async function _signDeleteClaim (accountPublicKeys, operatorKp) {
+  return encodeGeneric('delete-accounts', operatorKp, 'generic', { accounts: accountPublicKeys })
+}
+
+async function _recordDeleteClaim (accountPublicKey, accountName, operatorKp, transaction) {
+  const existing = await NatsAccountDeleteClaimManager.findOne({ accountPublicKey }, transaction)
+  if (existing) {
+    return existing
+  }
+  const claim = await _signDeleteClaim([accountPublicKey], operatorKp)
+  return NatsAccountDeleteClaimManager.create({ accountPublicKey, accountName: accountName || null, claim }, transaction)
+}
+
 function _triggerOptionsFromArgs (args) {
   const second = args[0]
   if (second instanceof Transaction) {
@@ -356,6 +385,15 @@ async function rotateOperator (transaction) {
       account.jwt
     )
     await NatsAccountManager.update({ id: account.id }, { jwt: newAccountJwt }, transaction)
+  }
+
+  const deleteClaims = await NatsAccountDeleteClaimManager.findAll({}, transaction)
+  for (const deleteClaim of deleteClaims || []) {
+    const claim = await _signDeleteClaim([deleteClaim.accountPublicKey], operatorKp)
+    await NatsAccountDeleteClaimManager.update({ id: deleteClaim.id }, { claim }, transaction)
+  }
+  if (deleteClaims && deleteClaims.length > 0) {
+    logger.info(`Re-signed ${deleteClaims.length} NATS account delete claims with the new operator key`)
   }
 
   await _enqueueNatsReconcileOutbox({}, transaction)
@@ -477,7 +515,8 @@ async function getLeafSystemArtifactSecretNames (fog, transaction) {
 }
 
 /**
- * Deletes leaf system account, its user(s), and their secrets for a fog. Idempotent if already gone.
+ * Revokes the fog's leaf users in application accounts, then deletes the leaf system
+ * account, its user(s), and their secrets. Idempotent if already gone.
  * Call when cleaning up a leaf instance or when transitioning a fog from leaf to server.
  * @param {object} fog
  * @param {object} transaction
@@ -485,6 +524,7 @@ async function getLeafSystemArtifactSecretNames (fog, transaction) {
 async function deleteLeafSystemArtifactsForFog (fog, transaction) {
   const operator = await NatsOperatorManager.findOne({}, transaction)
   if (!operator) return
+  await revokeStaleLeafUsersForFog(fog, [], transaction)
   const name = leafSystemAccountName(fog)
   const account = await NatsAccountManager.findOne({ name, operatorId: operator.id, isLeafSystem: true }, transaction)
   if (!account) return
@@ -1042,6 +1082,74 @@ async function ensureLeafUserForAccount (accountId, fogName, transaction, natsIn
   }
 }
 
+/**
+ * Revokes the leaf users of one agent in every account it no longer bridges.
+ * A leaf user is a non-bearer user with the default leaf user rule, named
+ * `leaf-<agent name>`.
+ * Each revoke adds the user's public key to the account token's revocations,
+ * deletes the user's creds secret and row, and queues a reconcile so the servers
+ * receive the new account token.
+ * @param {object} fog - the agent; uses fog.uuid, fog.name and, when set, fog.natsMicroserviceUuid
+ * @param {Array<number>} keepAccountIds - accounts the agent still bridges
+ * @param {object} transaction
+ * @returns {Promise<number>} the number of users revoked
+ */
+async function revokeStaleLeafUsersForFog (fog, keepAccountIds, transaction) {
+  if (!fog || !fog.name) {
+    return 0
+  }
+  const keep = new Set((keepAccountIds || []).filter((id) => id != null))
+  const leafUserName = `leaf-${slugifyName(fog.name)}`
+  let natsMicroserviceUuid = fog.natsMicroserviceUuid || null
+  if (!natsMicroserviceUuid && fog.uuid) {
+    const natsMicroservice = await MicroserviceManager.findOne({ iofogUuid: fog.uuid, name: getSystemMicroserviceName('nats') }, transaction)
+    natsMicroserviceUuid = natsMicroservice ? natsMicroservice.uuid : null
+  }
+  const leafRule = await NatsUserRuleManager.findOne({ name: NatsSystemRules.DEFAULT_LEAF_USER_RULE_NAME }, transaction)
+  const leafRuleId = leafRule ? leafRule.id : null
+  const isLeafUser = (user) => !user.isBearer &&
+    (user.natsUserRuleId == null ? leafRuleId == null : user.natsUserRuleId === leafRuleId)
+
+  const candidates = (await NatsUserManager.findAll({ name: leafUserName }, transaction) || []).filter((user) => {
+    const linkedElsewhere = user.microserviceUuid != null && natsMicroserviceUuid != null && user.microserviceUuid !== natsMicroserviceUuid
+    return isLeafUser(user) && !linkedElsewhere
+  })
+
+  let revoked = 0
+  const applicationIds = new Set()
+  for (const user of candidates) {
+    if (keep.has(user.accountId)) {
+      continue
+    }
+    const account = await NatsAccountManager.findOne({ id: user.accountId }, transaction)
+    if (account && (account.isSystem || account.isLeafSystem)) {
+      continue
+    }
+    if (account && user.publicKey) {
+      await _addRevocationToAccount(account, user.publicKey, transaction)
+      if (account.applicationId != null) {
+        applicationIds.add(account.applicationId)
+      }
+    }
+    if (user.credsSecretName) {
+      try {
+        await SecretService.deleteSecretEndpoint(user.credsSecretName, transaction)
+      } catch (error) {
+        if (error.name !== 'NotFoundError') {
+          throw error
+        }
+      }
+    }
+    await NatsUserManager.delete({ id: user.id }, transaction)
+    revoked++
+    logger.info(`Revoked NATS leaf user ${user.name} (accountId=${user.accountId}) for agent ${fog.uuid || fog.name}`)
+  }
+  for (const applicationId of applicationIds) {
+    await _enqueueNatsReconcileOutbox({ reason: 'account-created', applicationId }, transaction)
+  }
+  return revoked
+}
+
 async function reissueForAccountRule (accountRuleId, transaction) {
   const rule = await NatsAccountRuleManager.findOne({ id: accountRuleId }, transaction)
   const applications = await ApplicationManager.findAll({ natsRuleId: accountRuleId }, transaction)
@@ -1253,6 +1361,8 @@ async function deleteAccountForApplication (applicationId, transaction, ...rest)
   if (!account) {
     return
   }
+  const operatorKp = await _loadOperatorKeyPair(transaction)
+  await _recordDeleteClaim(account.publicKey, account.name, operatorKp, transaction)
   const users = await NatsUserManager.findAll({ accountId: account.id }, transaction)
   for (const user of users || []) {
     if (user.credsSecretName) {
@@ -1278,6 +1388,57 @@ async function deleteAccountForApplication (applicationId, transaction, ...rest)
       ...options
     }, transaction)
   }
+}
+
+/**
+ * Sign delete claims for account public keys that left a resolver bundle and that no
+ * account row holds any more, for example accounts deleted before delete claims existed.
+ * Keys that still belong to an account, or that already have a claim, are skipped.
+ * @returns {Promise<Array>} the delete claims created
+ */
+async function ensureDeleteClaimsForAccountKeys (accountPublicKeys, transaction) {
+  const candidates = [...new Set((accountPublicKeys || []).filter((key) => ACCOUNT_PUBLIC_KEY_PATTERN.test(key)))]
+  if (candidates.length === 0) {
+    return []
+  }
+  const accounts = await NatsAccountManager.findAll({}, transaction)
+  const liveKeys = new Set((accounts || []).map((account) => account.publicKey))
+  const claimed = await NatsAccountDeleteClaimManager.findAll({}, transaction)
+  const claimedKeys = new Set((claimed || []).map((deleteClaim) => deleteClaim.accountPublicKey))
+  const missing = candidates.filter((key) => !liveKeys.has(key) && !claimedKeys.has(key))
+  if (missing.length === 0) {
+    return []
+  }
+  const operatorKp = await _loadOperatorKeyPair(transaction)
+  const created = []
+  for (const accountPublicKey of missing) {
+    created.push(await _recordDeleteClaim(accountPublicKey, null, operatorKp, transaction))
+  }
+  logger.info(`Signed NATS delete claims for ${created.length} account(s) that left a resolver bundle without one: ${missing.join(', ')}`)
+  return created
+}
+
+/**
+ * Delete claims to ship in resolver bundles. Claims older than the retention period
+ * are removed first; servers keep their own tombstones after that.
+ */
+async function listActiveDeleteClaims (transaction) {
+  const claims = await NatsAccountDeleteClaimManager.findAll({}, transaction)
+  const cutoff = Date.now() - DELETE_CLAIM_RETENTION_DAYS * 24 * 60 * 60 * 1000
+  const active = []
+  for (const deleteClaim of claims || []) {
+    const createdAt = deleteClaim.createdAt ? new Date(deleteClaim.createdAt).getTime() : Date.now()
+    if (createdAt < cutoff) {
+      await NatsAccountDeleteClaimManager.delete({ id: deleteClaim.id }, transaction)
+      continue
+    }
+    active.push(deleteClaim)
+  }
+  return active
+}
+
+function deleteClaimBundleKey (accountPublicKey) {
+  return `${accountPublicKey}${DELETE_CLAIM_BUNDLE_SUFFIX}`
 }
 
 async function revokeUserByAccountAndName (accountId, userName, transaction) {
@@ -1401,6 +1562,7 @@ module.exports = {
   createMqttBearerUser: TransactionDecorator.generateTransaction(createMqttBearerUser),
   createUserForAccount: TransactionDecorator.generateTransaction(createUserForAccount),
   ensureLeafUserForAccount: TransactionDecorator.generateTransaction(ensureLeafUserForAccount),
+  revokeStaleLeafUsersForFog: TransactionDecorator.generateTransaction(revokeStaleLeafUsersForFog),
   ensureDefaultRules: TransactionDecorator.generateTransaction(ensureDefaultRules),
   reissueAccountForApplication: TransactionDecorator.generateTransaction(reissueAccountForApplication),
   reissueUserForMicroservice: TransactionDecorator.generateTransaction(reissueUserForMicroservice),
@@ -1409,6 +1571,11 @@ module.exports = {
   revokeMicroserviceUser: TransactionDecorator.generateTransaction(revokeMicroserviceUser),
   revokeUserByAccountAndName: TransactionDecorator.generateTransaction(revokeUserByAccountAndName),
   deleteAccountForApplication: TransactionDecorator.generateTransaction(deleteAccountForApplication),
+  ensureDeleteClaimsForAccountKeys: TransactionDecorator.generateTransaction(ensureDeleteClaimsForAccountKeys),
+  listActiveDeleteClaims: TransactionDecorator.generateTransaction(listActiveDeleteClaims),
+  deleteClaimBundleKey,
+  DELETE_CLAIM_RETENTION_DAYS,
+  DELETE_CLAIM_BUNDLE_SUFFIX,
   getLeafSystemArtifactSecretNames: TransactionDecorator.generateTransaction(getLeafSystemArtifactSecretNames),
   deleteLeafSystemArtifactsForFog: TransactionDecorator.generateTransaction(deleteLeafSystemArtifactsForFog),
   deleteServerSysUserForFog: TransactionDecorator.generateTransaction(deleteServerSysUserForFog),

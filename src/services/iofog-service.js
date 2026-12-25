@@ -36,9 +36,11 @@ const {
   routerLocalCertificateHosts,
   buildNatsServerCertificateHostList,
   buildNatsMqttCertificateHostList,
-  certificateHostsInclude
+  certificateHostsCover
 } = require('../helpers/cert-dns-sans')
+const { hubPodOrdinal } = require('../helpers/nats-hub-endpoint')
 const Op = require('sequelize').Op
+const CertificateManager = require('../data/managers/certificate-manager')
 const CertificateService = require('./certificate-service')
 const logger = require('../logger')
 const ServiceManager = require('../data/managers/service-manager')
@@ -144,7 +146,7 @@ async function _ensureCertificateAuthority (name, transaction) {
   }
 }
 
-async function _replaceCertificateIfRequired (name, subject, hosts, ca, operatorHost, modeCrossedNone, transaction, expiration) {
+async function _replaceCertificateIfRequired (name, subject, hosts, ca, modeCrossedNone, transaction, expiration) {
   let existing = null
   try {
     existing = await CertificateService.getCertificateEndpoint(name, transaction)
@@ -152,9 +154,8 @@ async function _replaceCertificateIfRequired (name, subject, hosts, ca, operator
     if (err.name !== 'NotFoundError') throw err
   }
 
-  const hostListed = existing && certificateHostsInclude(existing.hosts, operatorHost)
-  if (existing && hostListed && !modeCrossedNone) {
-    logger.debug('Certificate already lists operator host: ' + name)
+  if (existing && certificateHostsCover(existing.hosts, hosts) && !modeCrossedNone) {
+    logger.debug('Certificate already lists every required host: ' + name)
     return false
   }
 
@@ -211,7 +212,6 @@ async function _reconcileNatsCertificates (fogData, natsModeCrossedNone, transac
     serverCertName,
     serverHosts,
     { type: 'direct', secretName: NATS_SITE_CA },
-    fogData.host,
     natsModeCrossedNone,
     transaction,
     60
@@ -221,12 +221,16 @@ async function _reconcileNatsCertificates (fogData, natsModeCrossedNone, transac
     mqttCertName,
     mqttHosts,
     { type: 'direct', secretName: DEFAULT_NATS_LOCAL_CA },
-    fogData.host,
     natsModeCrossedNone,
     transaction,
     60
   )
   return serverWritten || mqttWritten
+}
+
+async function natsClientCertificateIsCurrent (fogData, transaction) {
+  const record = await CertificateManager.findCertificateByName(`nats-mqtt-server-${_fogToken(fogData)}`, transaction)
+  return !!record && certificateHostsCover(record.hosts, buildNatsMqttCertificateHostList(fogData).join(','))
 }
 
 async function _handleRouterCertificates (fogData, uuid, routerModeCrossedNone, transaction) {
@@ -268,7 +272,6 @@ async function _handleRouterCertificates (fogData, uuid, routerModeCrossedNone, 
       subject,
       hosts,
       ca,
-      fogData.host,
       routerModeCrossedNone,
       transaction
     )
@@ -361,6 +364,9 @@ async function createFogEndPoint (fogData, isCLI, transaction) {
   const isKubernetes = await checkKubernetesEnvironment()
   if (isKubernetes && fogData.isSystem) {
     throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_SYSTEM_FOG_KUBERNETES))
+  }
+  if (isKubernetes && hubPodOrdinal(fogData.name) !== null) {
+    throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.RESERVED_NATS_HUB_POD_NAME, fogData.name))
   }
 
   if (!isKubernetes) {
@@ -552,9 +558,15 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
   }
   updateFogData = AppHelper.deleteUndefinedFields(updateFogData)
 
+  // Before the agent is read: this can wait for a delete, and the agent is gone after it.
+  const isDeleting = await FogPlatformStatusManager.lockAndCheckDeleting(fogData.uuid, transaction)
+
   const oldFog = await FogManager.findOne(queryFogData, transaction)
   if (!oldFog) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_IOFOG_UUID, fogData.uuid))
+  }
+  if (isDeleting) {
+    throw new Errors.ConflictError(AppHelper.formatMessage(ErrorMessages.AGENT_IS_BEING_DELETED, oldFog.name))
   }
   if (updateFogData.name && updateFogData.name !== oldFog.name) {
     throw new Errors.ValidationError('Agent Resource Name is immutable')
@@ -575,6 +587,12 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
 
   if (isSystem && effectiveRouterMode !== 'interior') {
     throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_ROUTER_MODE, effectiveRouterMode))
+  }
+
+  const previousNatsMode = runtimeModes.natsMode ?? parsedSpec?.spec?.natsMode
+  if (effectiveNatsMode === 'server' && previousNatsMode !== 'server' &&
+      hubPodOrdinal(oldFog.name) !== null && await checkKubernetesEnvironment()) {
+    throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.RESERVED_NATS_HUB_POD_NAME, oldFog.name))
   }
 
   if (updateFogData.isSystem !== undefined && updateFogData.isSystem !== oldFog.isSystem) {
@@ -672,9 +690,9 @@ async function _deleteFogRouter (fogData, transaction) {
       // Delete router connection
       await RouterConnectionManager.delete({ id: connection.id }, transaction)
       // Update config for downstream routers
-      if (connection.dest.id === routerId) {
+      if (connection.dest.id === routerId && router.id !== routerId) {
         // in order to keep downstream routers in the network, we connect them to default router
-        if (defaultRouter) {
+        if (defaultRouter && router.id !== defaultRouter.id) {
           await RouterConnectionManager.create({ sourceRouter: router.id, destRouter: defaultRouter.id }, transaction)
         }
 
@@ -1447,6 +1465,7 @@ async function _updateImages (images, microserviceUuid, transaction) {
 }
 
 module.exports = {
+  natsClientCertificateIsCurrent,
   createFogEndPoint: TransactionDecorator.generateTransaction(createFogEndPoint),
   updateFogEndPoint: TransactionDecorator.generateTransaction(updateFogEndPoint),
   deleteFogEndPoint: TransactionDecorator.generateTransaction(deleteFogEndPoint),

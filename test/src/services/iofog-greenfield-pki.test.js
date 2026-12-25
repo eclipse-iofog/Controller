@@ -3,6 +3,7 @@ const sinon = require('sinon')
 const fs = require('fs')
 const path = require('path')
 
+const { buildRouterLocalCertificateHostList } = require('../../../src/helpers/cert-dns-sans')
 const Constants = require('../../../src/helpers/constants')
 const ioFogService = require('../../../src/services/iofog-service')
 const CertificateService = require('../../../src/services/certificate-service')
@@ -114,6 +115,7 @@ describe('iofog greenfield PKI (central local CAs)', () => {
       ipAddressExternal: '203.0.113.9',
       routerMode: 'edge'
     }
+    const requiredRouterHosts = buildRouterLocalCertificateHostList(fogData).join(',')
 
     beforeEach(() => {
       $sandbox.stub(RouterManager, 'findOne').resolves({ iofogUuid: 'other-fog' })
@@ -145,9 +147,9 @@ describe('iofog greenfield PKI (central local CAs)', () => {
       })
     })
 
-    it('does not delete certificates when stored hosts already contain the operator host', async () => {
+    it('keeps certificates that list every required host next to others', async () => {
       CertificateService.getCertificateEndpoint.resolves({
-        hosts: ` ${operatorHost}, 10.0.0.1 , `
+        hosts: ` ${requiredRouterHosts}, 10.0.0.1 , `
       })
 
       const written = await ioFogService._handleRouterCertificates({
@@ -161,16 +163,14 @@ describe('iofog greenfield PKI (central local CAs)', () => {
       expect(CertificateService.createCertificateEndpoint).to.not.have.been.called
     })
 
-    it('does not delete certificates when the stored host list already matches the operator host', async () => {
-      CertificateService.getCertificateEndpoint.resolves({
-        hosts: [operatorHost, fogData.ipAddress, fogData.ipAddressExternal].join(',')
-      })
+    it('reissues router certificates that list only the operator host', async () => {
+      CertificateService.getCertificateEndpoint.resolves({ hosts: operatorHost })
 
       const written = await ioFogService._handleRouterCertificates(fogData, uuid, false, $transaction)
 
-      expect(written).to.equal(false)
-      expect(CertificateService.deleteCertificateEndpoint).to.not.have.been.called
-      expect(CertificateService.replaceCertificateEndpoint).to.not.have.been.called
+      expect(written).to.equal(true)
+      const names = CertificateService.replaceCertificateEndpoint.getCalls().map((call) => call.args[0].name)
+      expect(names).to.eql([`router-local-server-${fogData.name}`, `router-local-agent-${fogData.name}`])
     })
 
     it('replaces router certificates when router mode crosses none and keeps them for edge and interior', async () => {
@@ -189,6 +189,7 @@ describe('iofog greenfield PKI (central local CAs)', () => {
       CertificateService.replaceCertificateEndpoint.resetHistory()
       CertificateService.createCertificateEndpoint.resetHistory()
 
+      CertificateService.getCertificateEndpoint.resolves({ hosts: requiredRouterHosts })
       const kept = await ioFogService._handleRouterCertificates(fogData, uuid, false, $transaction)
 
       expect(kept).to.equal(false)
@@ -253,13 +254,27 @@ describe('iofog greenfield PKI (central local CAs)', () => {
       ])
     })
 
-    it('does not replace NATS certificates for leaf and server when the operator host is listed', async () => {
+    it('keeps NATS certificates that list every required host', async () => {
+      CertificateService.getCertificateEndpoint.resolves({ hosts: `${fogData.host},${Constants.NATS_BRIDGE_DNS_SAN},localhost,127.0.0.1` })
+
       const written = await ioFogService._reconcileNatsCertificates(fogData, false, $transaction)
 
       expect(written).to.equal(false)
       expect(CertificateService.deleteCertificateEndpoint).to.not.have.been.called
       expect(CertificateService.replaceCertificateEndpoint).to.not.have.been.called
       expect(CertificateService.createCertificateEndpoint).to.not.have.been.called
+    })
+
+    it('reissues only the MQTT certificate when it lacks the hosts of local clients', async () => {
+      CertificateService.getCertificateEndpoint.resolves({ hosts: `${fogData.host},${Constants.NATS_BRIDGE_DNS_SAN}` })
+
+      const written = await ioFogService._reconcileNatsCertificates(fogData, false, $transaction)
+
+      expect(written).to.equal(true)
+      expect(CertificateService.replaceCertificateEndpoint).to.have.been.calledOnce
+      const { name, hosts } = CertificateService.replaceCertificateEndpoint.firstCall.args[0]
+      expect(name).to.equal('nats-mqtt-server-edge-node-1')
+      expect(hosts.split(',')).to.include.members([fogData.host, 'localhost', '127.0.0.1'])
     })
 
     it('issues the NATS server certificate from the spec host without fog IP addresses', async () => {

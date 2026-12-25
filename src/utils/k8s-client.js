@@ -214,6 +214,42 @@ async function patchConfigMap (configMapName, patchData, options = {}) {
   }
 }
 
+/**
+ * Replace the whole data map of a ConfigMap with one JSON patch operation, so keys
+ * missing from `data` are removed and new keys are added. A per-key `replace`
+ * operation fails for a key the ConfigMap does not have yet.
+ */
+async function replaceConfigMapData (configMapName, data, options = {}) {
+  const { ignoreNotFound = false } = options
+  logger.debug(`Replacing ConfigMap data: ${configMapName} in namespace: ${CONTROLLER_NAMESPACE}`)
+  try {
+    const api = await initializeK8sClient()
+    const k8s = await getK8sModule()
+    const value = {}
+    for (const [key, entry] of Object.entries(data || {})) {
+      value[key] = typeof entry === 'string' ? entry : JSON.stringify(entry)
+    }
+    const patch = [{ op: 'add', path: '/data', value }]
+    const patchOptions = (typeof k8s.setHeaderOptions === 'function' && k8s.PatchStrategy) != null
+      ? k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.JsonPatch)
+      : { headers: { 'Content-Type': 'application/json-patch+json' } }
+
+    const response = await api.patchNamespacedConfigMap(
+      { name: configMapName, namespace: CONTROLLER_NAMESPACE, body: patch },
+      patchOptions
+    )
+    logger.info(`Successfully replaced ConfigMap data: ${configMapName}`)
+    return _responseBody(response)
+  } catch (error) {
+    if (ignoreNotFound && isK8sNotFound(error)) {
+      logger.warn(`ConfigMap ${configMapName} not found (expected in some flows, e.g. before operator creates it)`)
+      return null
+    }
+    _normalizeK8sError(error, `Failed to replace ConfigMap data ${configMapName}`)
+    throw error
+  }
+}
+
 // Service methods
 async function getNamespacedServices () {
   logger.debug(`Listing services in namespace: ${CONTROLLER_NAMESPACE}`)
@@ -370,51 +406,18 @@ async function watchLoadBalancerIP (serviceName, maxRetries = 10, retryInterval 
   return null
 }
 
-/**
- * Trigger a rollout of a StatefulSet by patching the pod template annotation
- * kubectl.kubernetes.io/restartedAt to the current timestamp (RFC3339).
- * There is no direct rollout API; changing the pod template causes the controller to rolling-update.
- * @param {string} statefulSetName - Name of the StatefulSet
- * @returns {Promise<Object>} The patched StatefulSet
- */
-async function rolloutStatefulSet (statefulSetName) {
-  if (!CONTROLLER_NAMESPACE) {
-    throw new Error('CONTROLLER_NAMESPACE is not set; cannot rollout StatefulSet')
-  }
-  logger.debug(`Rolling out StatefulSet: ${statefulSetName} in namespace: ${CONTROLLER_NAMESPACE}`)
+async function getStatefulSet (statefulSetName, options = {}) {
+  const { ignoreNotFound = false } = options
+  logger.debug(`Getting StatefulSet: ${statefulSetName} in namespace: ${CONTROLLER_NAMESPACE}`)
   try {
     const api = await getK8sAppsApi()
-    const k8s = await getK8sModule()
-    const restartedAt = new Date().toISOString()
-    const patch = {
-      spec: {
-        template: {
-          metadata: {
-            annotations: {
-              'kubectl.kubernetes.io/restartedAt': restartedAt
-            }
-          }
-        }
-      }
-    }
-    const patchOptions = (typeof k8s.setHeaderOptions === 'function' && k8s.PatchStrategy) != null
-      ? k8s.setHeaderOptions('Content-Type', 'application/merge-patch+json')
-      : { headers: { 'Content-Type': 'application/merge-patch+json' } }
-    const response = await api.patchNamespacedStatefulSet(
-      { name: statefulSetName, namespace: CONTROLLER_NAMESPACE, body: patch },
-      patchOptions
-    )
-    const body = _responseBody(response)
-    logger.info(`Successfully rolled out StatefulSet: ${statefulSetName}`)
-    return body
+    const response = await api.readNamespacedStatefulSet({ name: statefulSetName, namespace: CONTROLLER_NAMESPACE })
+    return _responseBody(response)
   } catch (error) {
-    if (isK8sNotFound(error)) {
-      logger.warn(`StatefulSet ${statefulSetName} not found during rollout`)
-    } else if (isK8sConflict(error)) {
-      logger.warn(`StatefulSet ${statefulSetName} conflict during rollout (409)`)
-    } else {
-      _normalizeK8sError(error, `Failed to rollout StatefulSet ${statefulSetName}`)
+    if (ignoreNotFound && isK8sNotFound(error)) {
+      return null
     }
+    _normalizeK8sError(error, `Failed to get StatefulSet ${statefulSetName}`)
     throw error
   }
 }
@@ -426,11 +429,12 @@ module.exports = {
   getService,
   getConfigMap,
   patchConfigMap,
+  replaceConfigMapData,
   getNamespacedServices,
   createService,
   deleteService,
   updateService,
   watchLoadBalancerIP,
   checkKubernetesEnvironment,
-  rolloutStatefulSet
+  getStatefulSet
 }

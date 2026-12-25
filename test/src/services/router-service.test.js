@@ -584,6 +584,22 @@ describe('Router Service', () => {
       })
     })
 
+    context('Moving to edge', () => {
+      const interiorRouter = { ...oldRouter, isEdge: false }
+      const toEdge = (...connections) => {
+        $sandbox.stub(RouterConnectionManager, 'findAll').resolves(connections)
+        return RouterService.updateRouter(interiorRouter, { ...newRouterData, isEdge: true }, [], containerEngine, transaction)
+      }
+
+      it('is refused while another router connects to this one', async () => {
+        await expect(toEdge({ sourceRouter: 2, destRouter: interiorRouter.id })).to.be.rejectedWith(Errors.ValidationError)
+      })
+
+      it('is allowed when only the router itself connects to it', async () => {
+        await toEdge({ sourceRouter: interiorRouter.id, destRouter: interiorRouter.id })
+      })
+    })
+
     context('With upstream routers to create', () => {
       const upstreamRouters = [{
         id: 2,
@@ -862,6 +878,40 @@ describe('Router Service', () => {
           }
           return expect(true).to.eql(false)
         })
+      })
+    })
+
+    context('for an agent that has a router', () => {
+      const other = { id: 2, iofogUuid: 'otherUuid', isEdge: false }
+      const own = { ...defaultRouter }
+      const upstreamsOf = (fogUuid, ids, theDefault = own) =>
+        $subject.validateAndReturnUpstreamRouters(ids, true, theDefault, transaction, fogUuid)
+
+      beforeEach(() => {
+        $sandbox.stub(FogManager, 'findAll').resolves([{ uuid: own.iofogUuid }, { uuid: other.iofogUuid }])
+        $sandbox.stub(FogManager, 'findOne').callsFake(async ({ name }) => name === 'own-name' ? { uuid: own.iofogUuid } : null)
+        $sandbox.stub(RouterManager, 'findOne').callsFake(async ({ iofogUuid }) => [own, other].find((router) => router.iofogUuid === iofogUuid) || null)
+      })
+
+      it('leaves the agent out of the default upstreams when it runs the default router', async () => {
+        expect(await upstreamsOf(own.iofogUuid, undefined)).to.eql([other])
+      })
+
+      it('leaves the agent out of the default upstreams when another agent runs the default router', async () => {
+        expect(await upstreamsOf(other.iofogUuid, undefined)).to.eql([own])
+      })
+
+      it('leaves the agent out when it is named by uuid, name or default-router', async () => {
+        expect(await upstreamsOf(own.iofogUuid, [own.iofogUuid, 'own-name', 'default-router', other.iofogUuid])).to.eql([other])
+      })
+
+      it('leaves the agent out when it changed its own router to edge', async () => {
+        expect(await upstreamsOf(own.iofogUuid, ['default-router'], { ...own, isEdge: true })).to.eql([])
+      })
+
+      it('keeps the default router of a Kubernetes control plane, which has no agent', async () => {
+        const hub = { ...defaultRouter, iofogUuid: null }
+        expect(await upstreamsOf(other.iofogUuid, ['default-router'], hub)).to.eql([hub])
       })
     })
   })

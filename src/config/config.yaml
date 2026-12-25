@@ -226,7 +226,7 @@ nats:
 # vault:
 #   enabled: false         # Enable/disable vault integration
 #   provider: hashicorp  # Provider: hashicorp, openbao, vault, aws, aws-secrets-manager, azure, azure-key-vault, google, google-secret-manager
-#   basePath: "pot/$namespace/secrets"  # Base path for secrets in vault ($namespace will be replaced with app.namespace)
+#   basePath: "iofog/$namespace/secrets"  # Base path for secrets in vault ($namespace will be replaced with app.namespace)
 #   # HashiCorp Vault configuration
 #   hashicorp:
 #     address: "http://localhost:8200"  # Vault server address (can also be set via VAULT_HASHICORP_ADDRESS env var)
@@ -251,7 +251,7 @@ nats:
 # OpenTelemetry Configuration
 # otel:
 #   enabled: false         # true/disable OpenTelemetry
-#   serviceName: "pot-controller"  # Service name for traces
+#   serviceName: "iofog-controller"  # Service name for traces
 #   endpoint: "http://localhost:4318/v1/traces"  # OTel endpoint
 #   protocol: http/protobuf       # Exporter OTLP Protocol (grpc or http/protobuf)
 #   headers: ""  # A list of headers to apply to all outgoing data (traces, metrics, and logs).

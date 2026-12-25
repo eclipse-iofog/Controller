@@ -1,6 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
+const net = require('net')
 const AppHelper = require('../helpers/app-helper')
 const { isTest } = AppHelper
 const Errors = require('../helpers/errors')
@@ -49,6 +50,7 @@ const {
   buildNatsServerCertificateHostList,
   buildNatsMqttCertificateHostList
 } = require('../helpers/cert-dns-sans')
+const { requiresClientTls } = require('../helpers/nats-client-tls')
 const logger = require('../logger')
 const K8sClient = require('../utils/k8s-client')
 const { Op } = require('sequelize')
@@ -80,6 +82,7 @@ const NATS_CONFIG_KEY = 'server.conf'
 const natsLeafCredsConfigMap = (fog) => `nats-leaf-creds-${_fogToken(fog)}`
 const natsJwtBundleConfigMap = (fog) => `nats-jwt-bundle-${_fogToken(fog)}`
 const natsJwtDirMount = (fog) => `nats-jwt-dir-${_fogToken(fog)}`
+const natsServerName = (fog) => (fog && fog.name) || (fog && fog.uuid) || 'nats'
 const natsJetstreamKeySecretName = (fog) => `nats-jetstream-key-${_fogToken(fog)}`
 const K8S_NATS_SERVER_CONFIG_MAP = 'iofog-nats-config'
 const K8S_NATS_JWT_BUNDLE_CONFIG_MAP = 'iofog-nats-jwt-bundle'
@@ -315,6 +318,48 @@ async function _ensureNatsCertificates (fog, transaction) {
   }
 }
 
+/**
+ * Add the active account delete claims to a resolver bundle under
+ * `<account public key>.delete-claim`. Every bundle gets every active claim: a
+ * server that never held the account only records a tombstone for it.
+ */
+async function _appendDeleteClaims (jwtBundle, transaction) {
+  const deleteClaims = await NatsAuthService.listActiveDeleteClaims(transaction)
+  for (const deleteClaim of deleteClaims || []) {
+    jwtBundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+  }
+  return jwtBundle
+}
+
+function _accountKeysLeavingBundle (previousData, nextBundle) {
+  if (!previousData || typeof previousData !== 'object') {
+    return []
+  }
+  const next = nextBundle || {}
+  return Object.keys(previousData)
+    .filter((key) => key.endsWith('.jwt') && !(key in next))
+    .map((key) => key.slice(0, -'.jwt'.length))
+}
+
+/**
+ * Write a resolver bundle ConfigMap. Account keys that leave the bundle and that no
+ * account row holds any more get a delete claim first, so servers can drop them.
+ */
+async function _ensureJwtBundleConfigMap (name, jwtBundle, transaction) {
+  const existing = await ConfigMapManager.getConfigMap(name, transaction)
+  const leaving = _accountKeysLeavingBundle(existing && existing.data, jwtBundle)
+  if (leaving.length > 0) {
+    const created = await NatsAuthService.ensureDeleteClaimsForAccountKeys(leaving, transaction)
+    for (const deleteClaim of created || []) {
+      jwtBundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+    }
+    if (created && created.length > 0) {
+      await NatsAuthService.enqueueNatsReconcileOutbox({ reason: 'auth-mutation' }, transaction)
+    }
+  }
+  return _ensureConfigMap(name, jwtBundle, transaction)
+}
+
 async function _buildJwtBundle (fog, forLeaf = false, transaction) {
   const jwtBundle = {}
   if (forLeaf) {
@@ -340,12 +385,16 @@ async function _buildJwtBundle (fog, forLeaf = false, transaction) {
       jwtBundle[`${account.publicKey}.jwt`] = account.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _buildHubJwtBundle (transaction) {
-  const jwtBundle = {}
   await NatsAuthService.ensureSystemAccount(transaction)
+  return _readHubJwtBundle(transaction)
+}
+
+async function _readHubJwtBundle (transaction) {
+  const jwtBundle = {}
   const systemAccount = await NatsAccountManager.findOne({ isSystem: true }, transaction)
   if (systemAccount) {
     jwtBundle[`${systemAccount.publicKey}.jwt`] = systemAccount.jwt
@@ -368,7 +417,7 @@ async function _buildHubJwtBundle (transaction) {
       jwtBundle[`${relayAccount.publicKey}.jwt`] = relayAccount.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _localLeafAppIds (fog, transaction) {
@@ -471,7 +520,7 @@ async function _buildJwtBundleFromMaps (fog, forLeaf, maps, transaction) {
       jwtBundle[`${account.publicKey}.jwt`] = account.jwt
     }
   }
-  return jwtBundle
+  return _appendDeleteClaims(jwtBundle, transaction)
 }
 
 async function _buildLeafCredsConfigMap (fog, natsInstance, transaction) {
@@ -480,13 +529,19 @@ async function _buildLeafCredsConfigMap (fog, natsInstance, transaction) {
     transaction
   )
   if (!upstreamConnections || upstreamConnections.length === 0) {
+    await NatsAuthService.revokeStaleLeafUsersForFog(fog, [], transaction)
     return
   }
 
   const appIds = await _getLeafAppIds(fog, transaction)
-  const credsData = {}
+  const accounts = []
   for (const appId of appIds) {
-    const account = await NatsAuthService.ensureAccountForApplication(appId, transaction)
+    accounts.push(await NatsAuthService.ensureAccountForApplication(appId, transaction))
+  }
+  await NatsAuthService.revokeStaleLeafUsersForFog(fog, accounts.map((account) => account.id), transaction)
+
+  const credsData = {}
+  for (const account of accounts) {
     const { user } = await NatsAuthService.ensureLeafUserForAccount(account.id, slugifyName(fog.name), transaction, fog.natsMicroserviceUuid || null)
     try {
       const secret = await SecretService.getSecretEndpoint(user.credsSecretName, transaction)
@@ -571,7 +626,7 @@ async function ensureLeafCredsForFog (fogUuid, transaction) {
   if (natsInstance.isLeaf) {
     await _buildLeafRemotes(fog, natsInstance, transaction)
     const jwtBundle = await _buildJwtBundle(fog, natsInstance.isLeaf, transaction)
-    const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
+    const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
     await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
   }
 }
@@ -742,11 +797,43 @@ async function _patchK8sHubConfigMapClusterRoutesExternal (desiredControllerRout
 
 async function _patchK8sJwtBundleExternal (fullServerJwtBundle) {
   const existing = await K8sClient.getConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, { ignoreNotFound: true })
-  const existingData = existing && existing.data ? existing.data : null
-  const newHash = _configMapDataHash(fullServerJwtBundle)
+  if (!existing) {
+    return
+  }
+  const existingData = existing.data || null
+  const bundle = { ...fullServerJwtBundle }
+  const leaving = _accountKeysLeavingBundle(existingData, bundle)
+  if (leaving.length > 0) {
+    const created = await runInTransaction(
+      (transaction) => NatsAuthService.ensureDeleteClaimsForAccountKeys(leaving, transaction),
+      { priority: PRIORITY_BACKGROUND, label: 'nats.k8sHubBundleDeleteClaims' }
+    )
+    for (const deleteClaim of created || []) {
+      bundle[NatsAuthService.deleteClaimBundleKey(deleteClaim.accountPublicKey)] = deleteClaim.claim
+    }
+  }
+  const newHash = _configMapDataHash(bundle)
   const unchanged = existingData && _configMapDataHash(existingData) === newHash
   if (!unchanged) {
-    await K8sClient.patchConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, { data: fullServerJwtBundle }, { ignoreNotFound: true })
+    await K8sClient.replaceConfigMapData(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, bundle, { ignoreNotFound: true })
+  }
+}
+
+/**
+ * Writes the hub bundle again when its ConfigMap lacks accounts, for example because it was
+ * created after the accounts were.
+ */
+async function repairK8sHubJwtBundle () {
+  if (!_isKubernetesControlPlane() || !config.getBoolean('nats.enabled', false)) {
+    return
+  }
+  const jwtBundle = await runInTransaction(async (transaction) => {
+    // The hub has no accounts before its bootstrap creates the system account
+    const systemAccount = await NatsAccountManager.findOne({ isSystem: true }, transaction)
+    return systemAccount ? _readHubJwtBundle(transaction) : null
+  }, { priority: PRIORITY_BACKGROUND, label: 'nats.repairK8sHubJwtBundle' })
+  if (jwtBundle) {
+    await _patchK8sJwtBundleExternal(jwtBundle)
   }
 }
 
@@ -801,8 +888,22 @@ async function _patchK8sHubOperatorJwtExternal (operatorJwt) {
   }
 }
 
-async function _rolloutNatsStatefulSetExternal () {
-  await K8sClient.rolloutStatefulSet('nats')
+/** The TLS block of the client port, or nothing for a server that doesn't use TLS there. */
+function _clientTlsConfig (server) {
+  return requiresClientTls(server) ? readTemplate('client-tls.conf') : ''
+}
+
+/**
+ * The address that the other servers use for a route to this one. Without it they use the source
+ * address they see, which behind a load balancer or NAT belongs to another machine.
+ */
+function _clusterAdvertiseLine (host, port) {
+  const address = String(host || '').trim().replace(/^\[(.*)\]$/, '$1')
+  const isIPv6 = net.isIPv6(address)
+  if (address === '0.0.0.0' || address === '::' || !(isIPv6 || /^[\w.-]+$/.test(address))) {
+    return ''
+  }
+  return `advertise: "${isIPv6 ? `[${address}]` : address}:${port}"`
 }
 
 function _resolveParentTransaction (maybeTransaction, explicitlyPassed) {
@@ -834,41 +935,14 @@ function _scheduleK8sAfterCommit (transaction, fn) {
   }
 }
 
-async function _applyEnsureNatsK8sExternal (k8sHubPatch, k8sRollout) {
-  if (!k8sHubPatch) {
+async function _applyHubRoutesK8sExternal (desiredControllerRoutes) {
+  if (!desiredControllerRoutes) {
     return
   }
   try {
-    await _patchK8sHubConfigMapClusterRoutesExternal(k8sHubPatch)
+    await _patchK8sHubConfigMapClusterRoutesExternal(desiredControllerRoutes)
   } catch (err) {
     logger.warn(`Failed to patch Kubernetes NATS hub ConfigMap cluster routes: ${err.message}`)
-    return
-  }
-  if (!k8sRollout) {
-    return
-  }
-  try {
-    await _rolloutNatsStatefulSetExternal()
-  } catch (rolloutErr) {
-    logger.warn(`Failed to rollout NATS StatefulSet after hub ConfigMap patch: ${rolloutErr.message}`)
-  }
-}
-
-async function _applyCleanupNatsK8sExternal (k8sCleanup) {
-  if (!k8sCleanup) {
-    return
-  }
-  try {
-    await _patchK8sHubConfigMapClusterRoutesExternal(k8sCleanup.desiredControllerRoutes)
-    if (k8sCleanup.rollout) {
-      try {
-        await _rolloutNatsStatefulSetExternal()
-      } catch (rolloutErr) {
-        logger.warn(`Failed to rollout NATS StatefulSet after hub ConfigMap patch: ${rolloutErr.message}`)
-      }
-    }
-  } catch (err) {
-    logger.warn(`Failed to patch Kubernetes NATS hub ConfigMap cluster routes after cleanup: ${err.message}`)
   }
 }
 
@@ -890,21 +964,6 @@ async function _applyK8sHubAuthExternal ({ fullServerJwtBundle, hubOperatorJwt }
   }
 }
 
-function _clusterConfigRequiresRebuild (oldRoutes, newRoutes) {
-  const oldList = oldRoutes || []
-  const newList = newRoutes || []
-  const oldClustered = oldList.length > 0
-  const newClustered = newList.length > 0
-  if (oldClustered !== newClustered) {
-    return true
-  }
-  if (!oldClustered || newList.length >= oldList.length) {
-    return false
-  }
-  const oldSet = new Set(oldList)
-  return newList.every((route) => oldSet.has(route))
-}
-
 function _sameRouteSet (left, right) {
   const leftList = left || []
   const rightList = right || []
@@ -915,15 +974,10 @@ function _sameRouteSet (left, right) {
   return rightList.every((route) => leftSet.has(route))
 }
 
+/** The route list to write to the hub ConfigMap, or null when it did not change. */
 function _controllerClusterRouteUpdate (oldRoutes, newRoutes) {
   const nextRoutes = newRoutes || []
-  if (_sameRouteSet(oldRoutes, nextRoutes)) {
-    return { k8sHubPatch: null, k8sRollout: false }
-  }
-  return {
-    k8sHubPatch: nextRoutes,
-    k8sRollout: _clusterConfigRequiresRebuild(oldRoutes, nextRoutes)
-  }
+  return _sameRouteSet(oldRoutes, nextRoutes) ? null : nextRoutes
 }
 
 async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCertName, configMapName, configKey, template, isHub, isServerMode, transaction) {
@@ -940,23 +994,24 @@ async function _renderAndPersistNatsConfig (fog, natsInstance, certName, mqttCer
   const jetstreamDomain = isHub || isServerMode
     ? (process.env.CONTROLLER_NAMESPACE || config.get('app.namespace'))
     : fog.name
-  const leafAdvertiseHose = fog.host || fog.ipAddress || fog.ipAddressExternal
+  const advertiseHost = fog.host || fog.ipAddress || fog.ipAddressExternal
   const jsMaxMemory = _normalizeJetstreamSize(natsInstance.jsMemoryStoreSize, DEFAULT_JS_MEMORY_STORE_SIZE)
   const jsMaxFile = _normalizeJetstreamSize(natsInstance.jsStorageSize, DEFAULT_JS_STORAGE_SIZE)
-  const serverName = (fog && fog.name) || (fog && fog.uuid) || 'nats'
   const variables = {
+    NATS_CLIENT_TLS: _clientTlsConfig({ isHub, isSystem: fog && fog.isSystem }),
     OPERATOR_JWT: operator ? operator.jwt : undefined,
     SYSTEM_ACCOUNT: systemAccount.publicKey,
     NATS_CLUSTER_ROUTES: JSON.stringify(clusterRoutes),
     NATS_LEAF_REMOTES: JSON.stringify(leafRemotes),
     CONTROLLER_NAME: (process.env.CONTROLLER_NAME || config.get('app.name')),
-    SERVER_NAME: _escapeConfString(serverName),
+    SERVER_NAME: _escapeConfString(natsServerName(fog)),
     JETSTREAM_DOMAIN: _escapeConfString(jetstreamDomain),
     JETSTREAM_KEY: _escapeConfString(jetstreamKey.jsk),
     JETSTREAM_PREV_KEY: _escapeConfString(jetstreamKey.prevKey || ''),
     NATS_SERVER_PORT: natsInstance.serverPort,
     NATS_LEAF_PORT: natsInstance.leafPort,
-    NATS_LEAF_ADVERTISE: leafAdvertiseHose,
+    NATS_LEAF_ADVERTISE: advertiseHost,
+    NATS_CLUSTER_ADVERTISE: _clusterAdvertiseLine(advertiseHost, natsInstance.clusterPort),
     NATS_CLUSTER_PORT: natsInstance.clusterPort,
     NATS_MQTT_PORT: natsInstance.mqttPort,
     NATS_HTTP_PORT: natsInstance.httpPort,
@@ -1094,26 +1149,6 @@ async function _replaceLeafUpstreamConnections (sourceId, upstreamNats, transact
         destNats: upstream.id
       }, transaction)
     }
-  }
-}
-
-async function _flagClusterRouteRebuilds (oldRoutesByInstanceId, transaction) {
-  const servers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction) || []
-  for (const server of servers) {
-    const oldRoutes = (oldRoutesByInstanceId && oldRoutesByInstanceId.get(server.id)) || []
-    const newRoutes = await _computeClusterRoutesForInstance(server, transaction)
-    if (!_clusterConfigRequiresRebuild(oldRoutes, newRoutes) || !server.iofogUuid) {
-      continue
-    }
-    const natsMicroservice = await MicroserviceManager.findOne({
-      iofogUuid: server.iofogUuid,
-      name: getSystemMicroserviceName('nats')
-    }, transaction)
-    if (!natsMicroservice) {
-      continue
-    }
-    await MicroserviceManager.update({ uuid: natsMicroservice.uuid }, { rebuild: true }, transaction)
-    await ChangeTrackingService.update(server.iofogUuid, ChangeTrackingService.events.microserviceList, transaction)
   }
 }
 
@@ -1331,8 +1366,10 @@ async function _ensureNatsMicroservice (fog, mode, transaction) {
 
   fog.natsMicroserviceUuid = microservice.uuid
 
+  // The full /healthz also checks every stream. It fails for the streams of a deleted account until
+  // the server purges them, although the server works.
   const defaultHealthCheck = {
-    test: ['CMD-SHELL', "curl -f http://localhost:8222/healthz | grep -q 'status.*ok' || exit 1"],
+    test: ['CMD-SHELL', "curl -f 'http://localhost:8222/healthz?js-enabled-only=true' | grep -q 'status.*ok' || exit 1"],
     interval: 30,
     timeout: 10,
     startPeriod: 60,
@@ -1489,11 +1526,11 @@ async function ensureNatsForFogAuthPrepDb (fog, natsConfig, prep, transaction) {
 
   if (isLeaf) {
     const jwtBundle = await _buildJwtBundle(fog, true, transaction)
-    const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
+    const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), jwtBundle, transaction)
     await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
   } else {
     const fullJwtBundle = await _buildHubJwtBundle(transaction)
-    await _ensureConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullJwtBundle, transaction)
+    await _ensureJwtBundleConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullJwtBundle, transaction)
   }
 
   let sysCredsSecretName = null
@@ -1559,19 +1596,11 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   ]
 
   const instance = await NatsInstanceManager.findByFog(fog.uuid, transaction)
-  let oldRoutesByInstanceId = null
   const repairsServerMesh = !isLeaf || !!(instance && !instance.isLeaf)
   const trackControllerRoutes = repairsServerMesh && _isKubernetesControlPlane()
   let oldControllerRoutes = null
   if (trackControllerRoutes) {
     oldControllerRoutes = await _getControllerManagedClusterRoutes(transaction)
-  }
-  if (repairsServerMesh) {
-    const allServerInstances = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
-    oldRoutesByInstanceId = new Map()
-    for (const inst of allServerInstances || []) {
-      oldRoutesByInstanceId.set(inst.id, await _computeClusterRoutesForInstance(inst, transaction))
-    }
   }
   const jsStorageSizeRaw = (natsConfig && natsConfig.jsStorageSize) != null ? String(natsConfig.jsStorageSize).trim() : null
   const jsMemoryStoreSizeRaw = (natsConfig && natsConfig.jsMemoryStoreSize) != null ? String(natsConfig.jsMemoryStoreSize).trim() : null
@@ -1619,6 +1648,7 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   await _storeNatsUpstreams(savedInstance, fog, natsConfig, defaultHub, transaction)
   if (savedInstance.isLeaf && instance && !instance.isLeaf) {
     await _repairServerClusterMesh(transaction)
+    await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: natsServerName(fog), fogUuid: fog.uuid }, transaction)
   }
 
   await _renderAndPersistNatsConfig(
@@ -1635,16 +1665,12 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   )
 
   let k8sHubPatch = null
-  let k8sRollout = false
   if (trackControllerRoutes) {
     const newControllerRoutes = await _getControllerManagedClusterRoutes(transaction)
-    const controllerRouteUpdate = _controllerClusterRouteUpdate(oldControllerRoutes, newControllerRoutes)
-    k8sHubPatch = controllerRouteUpdate.k8sHubPatch
-    k8sRollout = controllerRouteUpdate.k8sRollout
+    k8sHubPatch = _controllerClusterRouteUpdate(oldControllerRoutes, newControllerRoutes)
   }
 
   if (repairsServerMesh) {
-    await _flagClusterRouteRebuilds(oldRoutesByInstanceId, transaction)
     const allServerInstancesNow = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
     const otherInstances = (allServerInstancesNow || []).filter(i => i.id !== savedInstance.id)
     if (otherInstances.length > 0) {
@@ -1694,12 +1720,14 @@ async function ensureNatsForFogTopologyDb (fog, natsConfig, prep, authCtx, trans
   await _replaceMicroserviceEnv(microservice.uuid, env, transaction)
   await _ensureNatsPorts(microservice.uuid, [serverPort, clusterPort, leafPort, mqttPort, httpPort], transaction, fog.uuid)
 
-  if (anyVolumeMappingCreated) {
+  // The mode is an environment variable of the container, so a change of mode needs a new one.
+  const modeChanged = !!instance && !!instance.isLeaf !== isLeaf
+  if (anyVolumeMappingCreated || modeChanged) {
     await MicroserviceManager.update({ uuid: microservice.uuid }, { rebuild: true }, transaction)
   }
   await ChangeTrackingService.update(fog.uuid, ChangeTrackingService.events.microserviceList, transaction)
 
-  return { microservice, k8sHubPatch, k8sRollout }
+  return { microservice, k8sHubPatch }
 }
 
 /** @deprecated Use phased ensure; kept for grep gates and direct unit tests */
@@ -1746,7 +1774,7 @@ async function _ensureNatsForFogPhased (fog, natsConfig, { priority = PRIORITY_I
     (transaction) => ensureNatsForFogTopologyDb(fog, natsConfig, prep, authCtx, transaction),
     { priority, label: 'nats.ensure.topology' }
   )
-  await _applyEnsureNatsK8sExternal(result && result.k8sHubPatch, result && result.k8sRollout)
+  await _applyHubRoutesK8sExternal(result && result.k8sHubPatch)
   return result && result.microservice
 }
 
@@ -1809,32 +1837,16 @@ async function cleanupNatsForFogDb (fog, transaction) {
   const wasLeaf = !!(natsInstance && natsInstance.isLeaf)
   const wasServer = !!(natsInstance && !natsInstance.isLeaf)
   const wasHub = !!(natsInstance && natsInstance.isHub)
-  let oldServerRoutesById = null
-  if (wasServer) {
-    oldServerRoutesById = new Map()
-    const servers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction) || []
-    for (const server of servers) {
-      if (server.id === natsInstance.id) {
-        continue
-      }
-      oldServerRoutesById.set(server.id, await _computeClusterRoutesForInstance(server, transaction))
-    }
-  }
-  let k8sCleanup = null
+  let k8sHubPatch = null
   if (natsInstance) {
     await NatsConnectionManager.delete({ sourceNats: natsInstance.id }, transaction)
     await NatsConnectionManager.delete({ destNats: natsInstance.id }, transaction)
     await NatsInstanceManager.delete({ id: natsInstance.id }, transaction)
-    if (oldServerRoutesById) {
-      await _flagClusterRouteRebuilds(oldServerRoutesById, transaction)
+    if (_isKubernetesControlPlane() && wasServer) {
+      k8sHubPatch = await _getControllerManagedClusterRoutes(transaction)
     }
-    if (_isKubernetesControlPlane() && !natsInstance.isLeaf) {
-      k8sCleanup = {
-        desiredControllerRoutes: await _getControllerManagedClusterRoutes(transaction),
-        rollout: true
-      }
-    }
-    if (!natsInstance.isLeaf) {
+    if (wasServer) {
+      await ReconcileOutboxManager.enqueueNatsPeerRemoval({ serverName: natsServerName(fog), fogUuid: fog.uuid }, transaction)
       const remainingServers = await NatsInstanceManager.findAll({ isLeaf: false }, transaction)
       if (remainingServers && remainingServers.length > 0) {
         const remainingFogUuids = remainingServers.map((s) => s.iofogUuid).filter(Boolean)
@@ -1902,7 +1914,7 @@ async function cleanupNatsForFogDb (fog, transaction) {
     await NatsAuthService.deleteServerSysUserForFog(fog, wasHub, transaction)
   }
 
-  return { k8sCleanup }
+  return { k8sHubPatch }
 }
 
 async function _cleanupNatsForFogPhased (fog, { priority = PRIORITY_INTERACTIVE } = {}) {
@@ -1910,7 +1922,7 @@ async function _cleanupNatsForFogPhased (fog, { priority = PRIORITY_INTERACTIVE 
     (transaction) => cleanupNatsForFogDb(fog, transaction),
     { priority, label: 'nats.cleanupForFog' }
   )
-  await _applyCleanupNatsK8sExternal(result.k8sCleanup)
+  await _applyHubRoutesK8sExternal(result.k8sHubPatch)
 }
 
 async function cleanupNatsForFogPhased (fog) {
@@ -1922,7 +1934,7 @@ async function cleanupNatsForFog (...args) {
   const parentTx = _resolveParentTransaction(args[1], args.length > 1)
   if (parentTx) {
     const result = await cleanupNatsForFogDb(fog, parentTx)
-    _scheduleK8sAfterCommit(parentTx, () => _applyCleanupNatsK8sExternal(result && result.k8sCleanup))
+    _scheduleK8sAfterCommit(parentTx, () => _applyHubRoutesK8sExternal(result && result.k8sHubPatch))
     return result
   }
   // No parent transaction — short tx + post-tx K8s (Plan 19-I-B / R131)
@@ -2144,7 +2156,7 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
   }
 
   const fullServerJwtBundle = await _buildHubJwtBundle(transaction)
-  await _ensureConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullServerJwtBundle, transaction)
+  await _ensureJwtBundleConfigMap(K8S_NATS_JWT_BUNDLE_CONFIG_MAP, fullServerJwtBundle, transaction)
 
   for (const fog of candidateFogs) {
     const natsMicroservice = systemNatsMicroserviceByFog.get(fog.uuid)
@@ -2181,7 +2193,7 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
       const isServerMode = !natsInstance.isLeaf
       if (natsInstance.isLeaf) {
         const leafJwtBundle = await _buildJwtBundleFromMaps(fog, true, maps, transaction)
-        const bundleChanged = await _ensureConfigMap(natsJwtBundleConfigMap(fog), leafJwtBundle, transaction)
+        const bundleChanged = await _ensureJwtBundleConfigMap(natsJwtBundleConfigMap(fog), leafJwtBundle, transaction)
         await _noteLeafConfigMapChange(fog, bundleChanged, transaction)
       } else {
         await _ensureVolumeMount(natsJwtDirMount(fog), { configMapName: K8S_NATS_JWT_BUNDLE_CONFIG_MAP }, transaction)
@@ -2211,10 +2223,6 @@ async function _reconcileResolverArtifactsOnceDb (options = {}, transaction) {
         isServerMode,
         transaction
       )
-      if (isServerMode && (reason === 'server-deleted' || reason === 'cluster-routes-changed') && fog.natsMicroserviceUuid) {
-        await MicroserviceManager.update({ uuid: fog.natsMicroserviceUuid }, { rebuild: true }, transaction)
-        await ChangeTrackingService.update(fog.uuid, ChangeTrackingService.events.microserviceList, transaction)
-      }
       if (isHub && fog.natsMicroserviceUuid) {
         const { user: hubSysUser } = await NatsAuthServiceRuntime.ensureSysUserForServer({ isHub: true }, transaction)
         const credsSecretName = hubSysUser.credsSecretName
@@ -2476,8 +2484,8 @@ function scheduleResolverArtifactsReconcile (options = {}) {
   return { scheduled: true }
 }
 
-function scheduleEnsureNatsK8sAfterCommit (transaction, k8sHubPatch, k8sRollout) {
-  _scheduleK8sAfterCommit(transaction, () => _applyEnsureNatsK8sExternal(k8sHubPatch, k8sRollout))
+function scheduleEnsureNatsK8sAfterCommit (transaction, k8sHubPatch) {
+  _scheduleK8sAfterCommit(transaction, () => _applyHubRoutesK8sExternal(k8sHubPatch))
 }
 
 function normalizeJetstreamSize (value, defaultValue) {
@@ -2494,6 +2502,8 @@ module.exports = {
   ensureNatsForFogDbMutation,
   scheduleEnsureNatsK8sAfterCommit,
   reconcileResolverArtifacts,
+  buildHubJwtBundle: _buildHubJwtBundle,
+  repairK8sHubJwtBundle,
   scheduleResolverArtifactsReconcile,
   enqueueReconcileTask: TransactionDecorator.generateTransaction(enqueueReconcileTask),
   claimNextTask,
@@ -2506,10 +2516,11 @@ module.exports = {
   normalizeJetstreamSize,
   mergeK8sHubClusterRoutes,
   _ensureConfigMap,
+  _ensureNatsMicroservice,
   _repairServerClusterMesh,
   _computeClusterRoutesForInstance,
+  _clientTlsConfig,
   _serverConfigTemplate,
-  _clusterConfigRequiresRebuild,
   _controllerClusterRouteUpdate,
   _replaceOperatorJwtLine,
   _validateAndReturnUpstreamNats,
@@ -2518,6 +2529,9 @@ module.exports = {
   _computeLeafRemotesForInstance,
   _renderAndPersistNatsConfig,
   _buildJwtBundle,
+  _buildHubJwtBundle,
+  _ensureJwtBundleConfigMap,
+  _patchK8sJwtBundleExternal,
   _buildLeafCredsConfigMap,
   _getAffectedFogUuidsForApplication
 }

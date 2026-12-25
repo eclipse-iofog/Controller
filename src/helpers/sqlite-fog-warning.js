@@ -2,7 +2,7 @@ const config = require('../config')
 const models = require('../data/models')
 const logger = require('../logger')
 const transactionRunner = require('./transaction-runner')
-const { recordSqliteFogCountWarning } = require('./db-metrics')
+const dbMetrics = require('./db-metrics')
 
 const DEFAULT_THRESHOLD = 50
 
@@ -25,7 +25,7 @@ async function checkSqliteFogCountWarning () {
     return
   }
 
-  recordSqliteFogCountWarning()
+  dbMetrics.recordSqliteFogCountWarning()
   logger.warn(
     `SQLite deployment has ${fogCount} fogs (threshold ${threshold}). ` +
     'For enterprise scale and multi-user load, migrate to mysql or postgres. ' +

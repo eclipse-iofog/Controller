@@ -84,10 +84,7 @@ async function processNextFogTask () {
     })
 
     await runInTransaction(async (transaction) => {
-      await FogPlatformReconcileTaskManager.getEntity().destroy({
-        where: { id: task.id },
-        transaction
-      })
+      await FogPlatformReconcileTaskManager.completeFogTask(task, transaction)
     }, { priority: PRIORITY_BACKGROUND, label: 'platformReconcile.fogTaskComplete' })
   } catch (error) {
     logger.error({
@@ -144,10 +141,7 @@ async function processNextServiceTask () {
 
     if (task.reason !== 'delete') {
       await runInTransaction(async (transaction) => {
-        await ServicePlatformReconcileTaskManager.getEntity().destroy({
-          where: { id: task.id },
-          transaction
-        })
+        await ServicePlatformReconcileTaskManager.completeServiceTask(task, transaction)
       }, { priority: PRIORITY_BACKGROUND, label: 'platformReconcile.serviceTaskComplete' })
     }
   } catch (error) {
@@ -174,12 +168,7 @@ async function handleFogTaskFailure (task, error) {
   const errorMessage = error.message || String(error)
 
   await runInTransaction(async (transaction) => {
-    await FogPlatformReconcileTaskManager.recordFogTaskFailure(
-      task.id,
-      errorMessage,
-      { attempts: task.attempts },
-      transaction
-    )
+    await FogPlatformReconcileTaskManager.recordFogTaskFailure(task, errorMessage, transaction)
     if (await isFogDeleteReconcileTask(task, transaction)) {
       await FogPlatformStatusManager.setPhase(task.fogUuid, 'Deleting', {
         lastError: errorMessage
@@ -197,14 +186,9 @@ async function handleServiceTaskFailure (task, error) {
   const isPermanent = nextAttempts >= maxAttempts
 
   await runInTransaction(async (transaction) => {
-    await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(
-      task.id,
-      errorMessage,
-      { attempts: task.attempts },
-      transaction
-    )
+    const recorded = await ServicePlatformReconcileTaskManager.recordServiceTaskFailure(task, errorMessage, transaction)
 
-    if (task.reason !== 'delete') {
+    if (recorded && task.reason !== 'delete') {
       await ServiceManager.update(
         { name: task.serviceName },
         {

@@ -19,14 +19,14 @@ class ConfigMapManager extends BaseManager {
   }
 
   async updateConfigMap (name, immutable, data, useVault = null, transaction) {
-    // Get existing ConfigMap instance to preserve useVault if not explicitly provided
+    // Get existing ConfigMap instance to preserve immutable and useVault if not explicitly provided
     const existing = await this.findOne({ name }, transaction)
     if (!existing) {
       throw new Error(`ConfigMap ${name} not found`)
     }
 
     // Update instance properties - this will trigger beforeSave hook
-    existing.immutable = immutable
+    existing.immutable = immutable ?? existing.immutable
     existing.data = data
     // Preserve existing useVault if not explicitly provided, otherwise use new value
     existing.useVault = useVault !== null ? useVault : existing.useVault

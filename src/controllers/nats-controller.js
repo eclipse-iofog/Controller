@@ -1,4 +1,5 @@
 const NatsApiService = require('../services/nats-api-service')
+const NatsPeerService = require('../services/nats-peer-service')
 const YamlParserService = require('../services/yaml-parser-service')
 
 const getOperatorEndPoint = async function () {
@@ -19,6 +20,10 @@ const getHubEndPoint = async function () {
 
 const upsertHubEndPoint = async function (req) {
   return NatsApiService.upsertHub(req.body || {})
+}
+
+const removeHubPeersEndPoint = async function (req) {
+  return NatsPeerService.removeHubPeers(req.body || {})
 }
 
 const listAccountsEndPoint = async function () {
@@ -129,6 +134,7 @@ module.exports = {
   getBootstrapEndPoint,
   getHubEndPoint,
   upsertHubEndPoint,
+  removeHubPeersEndPoint,
   listAccountsEndPoint,
   getAccountEndPoint,
   ensureAccountEndPoint,

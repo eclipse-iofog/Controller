@@ -5,6 +5,7 @@ const ioFogManager = require('../../../src/data/managers/iofog-manager')
 const ioFogService = require('../../../src/services/iofog-service')
 const RouterManager = require('../../../src/data/managers/router-manager')
 const RouterConnectionManager = require('../../../src/data/managers/router-connection-manager')
+const CatalogService = require('../../../src/services/catalog-service')
 const RouterService = require('../../../src/services/router-service')
 const NatsService = require('../../../src/services/nats-service')
 const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
@@ -109,6 +110,7 @@ function stubUpdateFogDeps (sandbox, oldFog) {
   sandbox.stub(ioFogService, '_handleRouterCertificates').resolves()
   sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves(null)
   sandbox.stub(FogPlatformSpecManager, 'upsertSpec').resolves({ fogUuid: oldFog.uuid, generation: 2 })
+  sandbox.stub(FogPlatformStatusManager, 'lockAndCheckDeleting').resolves(false)
   sandbox.stub(FogPlatformStatusManager, 'ensurePending').resolves()
   sandbox.stub(ReconcileOutboxManager, 'enqueueFogPlatform').resolves()
   sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
@@ -228,6 +230,24 @@ describe('ioFog Service', () => {
       })
     })
 
+    context('when the name belongs to a NATS hub pod', () => {
+      const named = { ...fogData, name: 'nats-0' }
+
+      afterEach(() => { delete process.env.CONTROL_PLANE })
+
+      it('is refused on a Kubernetes control plane', async () => {
+        process.env.CONTROL_PLANE = 'kubernetes'
+        await expect(ioFogService.createFogEndPoint(named, isCLI, transaction)).to.be.rejectedWith(Errors.ValidationError, /nats-0/)
+        expect(ioFogManager.create).to.not.have.been.called
+      })
+
+      it('is accepted on other control planes', async () => {
+        process.env.CONTROL_PLANE = 'remote'
+        await ioFogService.createFogEndPoint(named, isCLI, transaction)
+        expect(ioFogManager.create).to.have.been.calledOnce
+      })
+    })
+
     context('when routerMode is edge', () => {
       it('validates upstream routers for router creation', async () => {
         await $subject
@@ -339,6 +359,20 @@ describe('ioFog Service', () => {
       }, transaction)
     })
 
+    it('refuses a change while the agent is being deleted', async () => {
+      FogPlatformStatusManager.lockAndCheckDeleting.resolves(true)
+      await expect(ioFogService.updateFogEndPoint(fogData, isCLI, transaction))
+        .to.be.rejectedWith(Errors.ConflictError, /'immutable-name' is being deleted/)
+      expect(ioFogManager.update).to.not.have.been.called
+      expect(ReconcileOutboxManager.enqueueFogPlatform).to.not.have.been.called
+    })
+
+    it('answers not found when the agent is gone', async () => {
+      ioFogManager.findOne.resolves(null)
+      await expect(ioFogService.updateFogEndPoint(fogData, isCLI, transaction))
+        .to.be.rejectedWith(Errors.NotFoundError)
+    })
+
     it('does not run platform orchestration on the synchronous path', async () => {
       await $subject
       expect(RouterService.createRouterForFog).to.not.have.been.called
@@ -350,6 +384,27 @@ describe('ioFog Service', () => {
       const renamed = { ...fogData, name: 'new-name' }
       return expect(ioFogService.updateFogEndPoint(renamed, isCLI, transaction))
         .to.be.rejectedWith('Agent Resource Name is immutable')
+    })
+
+    context('when an existing agent has the name of a NATS hub pod', () => {
+      const data = { ...fogData, natsMode: 'server' }
+
+      beforeEach(() => {
+        process.env.CONTROL_PLANE = 'kubernetes'
+        ioFogManager.findOne.withArgs({ uuid }).resolves({ ...oldFog, name: 'nats-1' })
+      })
+
+      afterEach(() => { delete process.env.CONTROL_PLANE })
+
+      it('refuses the change to a server', () => {
+        return expect(ioFogService.updateFogEndPoint(data, isCLI, transaction)).to.be.rejectedWith(Errors.ValidationError, /nats-1/)
+      })
+
+      it('still accepts updates when it already is a server', async () => {
+        FogPlatformSpecManager.getParsedSpec.resolves({ spec: { natsMode: 'server' } })
+        await ioFogService.updateFogEndPoint(data, isCLI, transaction)
+        expect(ioFogManager.update).to.have.been.calledOnce
+      })
     })
 
     context('when a leaf submits upstream NATS servers', () => {
@@ -1032,6 +1087,37 @@ describe('ioFog Service', () => {
     it('queues reboot change tracking', async () => {
       await $subject
       expect(ChangeTrackingService.update).to.have.been.calledWith(uuid, ChangeTrackingService.events.reboot, transaction)
+    })
+  })
+
+  describe('._deleteFogRouter()', () => {
+    const deleted = { id: 2, iofogUuid: 'deletedUuid' }
+    const defaultRouter = { id: 1, iofogUuid: 'defaultUuid', isDefault: true }
+    const downstream = { id: 3, iofogUuid: 'downstreamUuid' }
+
+    beforeEach(() => {
+      $sandbox.stub(RouterManager, 'findOne').callsFake(async ({ isDefault }) => isDefault ? defaultRouter : deleted)
+      $sandbox.stub(RouterManager, 'delete').resolves()
+      $sandbox.stub(RouterConnectionManager, 'findAllWithRouters').resolves([
+        { id: 10, source: downstream, dest: deleted },
+        { id: 11, source: defaultRouter, dest: deleted },
+        { id: 12, source: deleted, dest: deleted }
+      ])
+      $sandbox.stub(RouterConnectionManager, 'delete').resolves()
+      $sandbox.stub(RouterConnectionManager, 'create').resolves()
+      $sandbox.stub(RouterService, 'updateConfig').resolves()
+      $sandbox.stub(ChangeTrackingService, 'update').resolves()
+      $sandbox.stub(ioFogManager, 'findAll').resolves([])
+      $sandbox.stub(CatalogService, 'getRouterCatalogItem').resolves({ id: 1 })
+      $sandbox.stub(MicroserviceManager, 'delete').resolves()
+    })
+
+    it('connects downstream routers to the default router, but never the default router to itself', async () => {
+      await ioFogService._deleteFogRouter({ uuid: 'deletedUuid' }, transaction)
+
+      expect(RouterConnectionManager.create).to.have.been.calledOnceWith({ sourceRouter: downstream.id, destRouter: defaultRouter.id }, transaction)
+      expect(RouterConnectionManager.delete).to.have.callCount(3)
+      expect(RouterService.updateConfig.args.map(([id]) => id)).to.eql([downstream.id, defaultRouter.id])
     })
   })
 })

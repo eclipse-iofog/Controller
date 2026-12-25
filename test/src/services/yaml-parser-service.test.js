@@ -75,6 +75,19 @@ spec:
     })
   })
 
+  describe('.parseSecretFile()', () => {
+    const secretYaml = (extra = '') => `kind: Secret\nmetadata:\n  name: app-secret\ntype: Opaque\ndata:\n  key: value\n${extra}`
+    const expected = { name: 'app-secret', type: 'Opaque', data: { key: 'value' } }
+
+    it('parses a new Secret without a spec', async () => {
+      expect(await YamlParserService.parseSecretFile(secretYaml())).to.eql(expected)
+    })
+
+    it('still parses a new Secret that repeats the type in a spec', async () => {
+      expect(await YamlParserService.parseSecretFile(secretYaml('spec:\n  type: Opaque\n'))).to.eql(expected)
+    })
+  })
+
   describe('.parseMicroserviceFile()', () => {
     it('parses microservice natsConfig', async () => {
       const yaml = `
@@ -95,6 +108,18 @@ spec:
       })
       expect(result.application).to.eql('app-a')
       expect(result.name).to.eql('ms-a')
+    })
+
+    it('parses a missing serviceAccount as an empty one', async () => {
+      const result = await YamlParserService.parseMicroserviceFile(`
+kind: Microservice
+metadata:
+  name: app-a/ms-a
+spec:
+  container:
+    env: []
+`)
+      expect(result.serviceAccount).to.eql({})
     })
 
     it('parses microservice serviceAccount', async () => {

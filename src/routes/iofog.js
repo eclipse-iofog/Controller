@@ -89,6 +89,10 @@ module.exports = [
         {
           code: 404,
           errors: [Errors.NotFoundError]
+        },
+        {
+          code: 409,
+          errors: [Errors.ConflictError]
         }
       ]
 

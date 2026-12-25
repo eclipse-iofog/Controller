@@ -32,11 +32,13 @@ class FogPlatformReconcileTaskManager extends BaseManager {
     const specGeneration = options.specGeneration != null ? options.specGeneration : null
     const Entity = this.getEntity()
 
+    // Locked, so a run that ends now can't remove the task between this read and the update below.
     const existing = await Entity.findOne({
       where: {
         fogUuid,
         status: { [Op.in]: ACTIVE_STATUSES }
       },
+      lock: true,
       transaction
     })
 
@@ -102,10 +104,22 @@ class FogPlatformReconcileTaskManager extends BaseManager {
     })
   }
 
-  async recordFogTaskFailure (taskId, errorMessage, options = {}, transaction) {
+  /**
+   * A delete request takes over a task that is already running (see enqueueFogPlatformReconcileTask).
+   * The run it took over must not complete or fail the task, or the delete is lost.
+   */
+  _ownTaskWhere (task) {
+    return task.reason === 'delete' ? { id: task.id } : { id: task.id, reason: { [Op.ne]: 'delete' } }
+  }
+
+  async completeFogTask (task, transaction) {
+    return this.getEntity().destroy({ where: this._ownTaskWhere(task), transaction })
+  }
+
+  async recordFogTaskFailure (task, errorMessage, transaction) {
     const maxAttempts = config.get('settings.fogPlatformReconcileMaxAttempts', 10)
     const backoffBaseSeconds = config.get('settings.fogPlatformReconcileBackoffBaseSeconds', 5)
-    const attempts = (options.attempts != null ? options.attempts : 0) + 1
+    const attempts = (task.attempts != null ? task.attempts : 0) + 1
     const isPermanent = attempts >= maxAttempts
     const nextAttemptAt = isPermanent
       ? null
@@ -120,11 +134,11 @@ class FogPlatformReconcileTaskManager extends BaseManager {
       leaderUuid: null,
       claimedAt: null
     }, {
-      where: { id: taskId },
+      where: this._ownTaskWhere(task),
       transaction
     })
 
-    return this.findOne({ id: taskId }, transaction)
+    return this.findOne({ id: task.id }, transaction)
   }
 }
 

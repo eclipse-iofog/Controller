@@ -1,10 +1,12 @@
 const config = require('../config')
 const logger = require('../logger')
 const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manager')
+const FogManager = require('../data/managers/iofog-manager')
 const FogPlatformReconcileTaskManager = require('../data/managers/fog-platform-reconcile-task-manager')
 const ServicePlatformReconcileTaskManager = require('../data/managers/service-platform-reconcile-task-manager')
 const NatsService = require('../services/nats-service')
 const AgentPropagationService = require('../services/agent-propagation-service')
+const { withSavepoint } = require('../helpers/savepoint')
 const { runInTransaction, PRIORITY_BACKGROUND } = require('../helpers/transaction-runner')
 
 const DEFAULT_BATCH_SIZE = 32
@@ -31,6 +33,10 @@ async function drainRow (row, transaction) {
       await NatsService.enqueueReconcileTask(payload, transaction)
       return { markProcessed: true }
     case 'fog_platform':
+      if (!await FogManager.findOne({ uuid: payload.fogUuid }, transaction)) {
+        logger.info(`Reconcile outbox row ${row.id} dropped: agent ${payload.fogUuid} no longer exists`)
+        return { markProcessed: true }
+      }
       await FogPlatformReconcileTaskManager.enqueueFogPlatformReconcileTask(payload, transaction)
       return { markProcessed: true }
     case 'service_platform':
@@ -65,7 +71,7 @@ async function drainOnce () {
 
     for (const row of rows) {
       try {
-        const drainResult = await drainRow(row, transaction)
+        const drainResult = await withSavepoint(transaction, () => drainRow(row, transaction))
         if (drainResult.nextPayload) {
           await ReconcileOutboxManager.update(
             { id: row.id },

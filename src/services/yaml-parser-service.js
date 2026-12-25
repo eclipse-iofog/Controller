@@ -74,7 +74,7 @@ async function parseSecretFile (fileContent, options = {}) {
     // For creates, return full object
     return {
       name: lget(doc, 'metadata.name', undefined),
-      type: doc.spec.type,
+      type: doc.spec?.type ?? doc.type,
       data: doc.data
     }
   } catch (error) {
@@ -155,7 +155,7 @@ async function parseConfigMapFile (fileContent, options = {}) {
       // For updates, return data and useVault if provided
       const result = {
         data: doc.data,
-        immutable: doc.spec.immutable
+        immutable: doc.spec?.immutable
       }
       if (doc.spec && doc.spec.useVault !== undefined) {
         result.useVault = doc.spec.useVault
@@ -167,7 +167,7 @@ async function parseConfigMapFile (fileContent, options = {}) {
     const result = {
       name: lget(doc, 'metadata.name', undefined),
       data: doc.data,
-      immutable: doc.spec.immutable
+      immutable: doc.spec?.immutable
     }
     // Include useVault if specified in YAML
     if (doc.spec && doc.spec.useVault !== undefined) {
@@ -415,7 +415,8 @@ const parseMicroserviceYAML = async (microservice) => {
     knowledge: microservice.knowledge,
     template: parseMicroserviceTemplateRef(microservice.template),
     schedule: lget(microservice, 'schedule', 50),
-    serviceAccount: lget(microservice, 'serviceAccount', undefined),
+    // YAML describes the whole microservice, so one without a role means the default role
+    serviceAccount: microservice.serviceAccount || {},
     natsEnabled: lget(microservice, 'natsEnabled', undefined),
     natsConfig: lget(microservice, 'natsConfig', undefined),
     runAsUser: lget(microservice, 'container.runAsUser', undefined),

@@ -66,12 +66,14 @@ Enabling `natsAccess` on a microservice does all of the following in one transac
 | `containerDestination` | `/etc/nats/creds` |
 | `accessMode` | `ro` |
 
-5. Sets two environment variables on the microservice:
+5. Mounts the certificate authority (CA) of the NATS servers. The ConfigMap `nats-client-ca` holds one key, `ca.crt`, and never the CA key. It is mounted read-only at `/etc/nats/ca`.
+6. Sets three environment variables on the microservice:
 
 | Variable | Value |
 |---|---|
 | `NATS_CREDS_PATH` | `/etc/nats/creds/{account}/{user}.creds` |
 | `NATS_SERVER_URL` | Where this container should connect |
+| `NATS_CA_PATH` | `/etc/nats/ca/ca.crt` |
 
 `NATS_SERVER_URL` depends on where NATS is running:
 
@@ -79,9 +81,23 @@ Enabling `natsAccess` on a microservice does all of the following in one transac
 |---|---|---|
 | Yes | host network | `nats://localhost:{serverPort}` |
 | Yes | bridge network | `nats://nats.default.svc.bridge.local:{serverPort}` |
-| No | either | `nats://{hubHost}:{hubServerPort}` |
+| No | either | `tls://{hubHost}:{hubServerPort}` |
 
 The default port is `4222`. If the agent has no local NATS and no hub exists, enabling NATS fails with a validation error.
+
+### Connect with TLS
+
+The hub and system agents require TLS on the client port. The CA file at `NATS_CA_PATH` is there on every agent, also where the server doesn't use TLS.
+
+| Server | Client port |
+|---|---|
+| The hub, and the server on a system agent | TLS only |
+| Any other agent | Plain text only |
+
+- A `tls://` URL accepts only a TLS connection. A `nats://` URL switches to TLS when the server requires it.
+- Don't pass the CA to the NATS client as a TLS option if the microservice can also run on an agent without TLS. The Go and JavaScript clients then insist on TLS and fail with `secure connection not available` or `server does not support 'tls'`.
+- To use the same image on every agent, let the runtime trust the CA and set no TLS option in the client. For Node.js, set `NODE_EXTRA_CA_CERTS` to `/etc/nats/ca/ca.crt`. For Go on Linux, set `SSL_CERT_FILE` to the same path. `SSL_CERT_FILE` replaces the system CA file, so if the program also calls public HTTPS services, point it to a file that holds both.
+- When the URL or the CA of a microservice changes, Controller rebuilds its container, because a container reads these variables only when it starts.
 
 The agent then pulls the microservice spec (`microserviceList` or `microserviceConfig`) and the linked volume mount. The workload connects with the file at `NATS_CREDS_PATH`. It does not receive the account seed or the operator seed.
 
@@ -97,12 +113,12 @@ system_account: <SYS account public key>
 resolver: {
   type: full
   dir: /home/runner/nats/jwt
-  allow_delete: false
+  allow_delete: true
   interval: 2m
 }
 ```
 
-Each file in that directory is `{accountPublicKey}.jwt`.
+Each account file in that directory is `{accountPublicKey}.jwt`. A bundle can also hold `{accountPublicKey}.delete-claim` files. See [Account deletion](#account-deletion).
 
 | NATS role | Bundle contents | How it is delivered |
 |---|---|---|
@@ -117,6 +133,19 @@ After an account JWT changes, Controller enqueues a NATS reconcile. The workers 
 - every agent that runs a microservice of the affected application.
 
 The NATS process rereads the resolver directory on its interval. User creds do not go into this bundle. They go only to the workload, as a secret mount.
+
+### Account deletion
+
+When Controller deletes an application account, it first signs a delete claim with the operator key. The claim is a generic JWT whose subject and issuer are the operator, with the account public key under `accounts`. NATS accepts it on `$SYS.REQ.CLAIMS.DELETE`. It does not expire, and its issue time is the delete time.
+
+- Controller stores the claim and adds it to every resolver bundle as `{accountPublicKey}.delete-claim`. A NATS server image that supports delete claims sends it to its own server. Older images ignore the file.
+- `allow_delete: true` lets the server accept it. The server disconnects the account's clients, refuses new connections, and keeps a tombstone file `{accountPublicKey}.jwt.deleted`. It then refuses any JWT for that account issued at or before the delete time.
+- Claims stay in the bundles for 30 days. Servers keep their tombstones after that.
+- When an account public key leaves a bundle and no account in the database has it, Controller signs a delete claim for it as well. This covers accounts deleted before delete claims existed.
+- Operator rotation re-signs the stored claims with the new operator key.
+- An account that only leaves one agent, because its last microservice there moved or was deleted, is not deleted. It gets no delete claim.
+
+Changing `allow_delete` cannot be reloaded, so each NATS server restarts once when it gets the new config.
 
 ---
 
@@ -148,11 +177,11 @@ Same path as create: ensure the account, sign it, attach creds for microservices
 
 ### Turn `natsAccess` off
 
-Every microservice user in the application is revoked and its creds mount is removed. The account row, its seed secret, and any remaining user creds secrets are deleted. Resolver reconcile drops that account JWT from the bundles (`account-deleted`).
+Every microservice user in the application is revoked and its creds mount is removed. The account row, its seed secret, and any remaining user creds secrets are deleted. Controller signs a delete claim for the account before the row is deleted. Resolver reconcile drops that account JWT from the bundles and ships the claim (`account-deleted`).
 
 ### Delete the application
 
-Microservices are deleted first. Each microservice user is revoked (its public key is added to the account JWT, then the user and creds secret are removed). After the microservices are gone, `deleteAccountForApplication` removes any users still on the account (including MQTT and extra users), deletes the account seed, and deletes the account. Resolver reconcile removes the account from the servers.
+Microservices are deleted first. Each microservice user is revoked (its public key is added to the account JWT, then the user and creds secret are removed). After the microservices are gone, `deleteAccountForApplication` removes any users still on the account (including MQTT and extra users), deletes the account seed, and deletes the account. As when `natsAccess` is turned off, a delete claim goes to the servers with the next bundles.
 
 System applications cannot be deleted through the user application API.
 

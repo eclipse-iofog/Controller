@@ -9,8 +9,11 @@ const ServicePlatformReconcileTaskManager = require('../../../src/data/managers/
 const FogManager = require('../../../src/data/managers/iofog-manager')
 const ServiceManager = require('../../../src/data/managers/service-manager')
 const RouterManager = require('../../../src/data/managers/router-manager')
+const RouterConnectionManager = require('../../../src/data/managers/router-connection-manager')
 const NatsInstanceManager = require('../../../src/data/managers/nats-instance-manager')
 const IofogService = require('../../../src/services/iofog-service')
+const MicroservicesService = require('../../../src/services/microservices-service')
+const CertificateManager = require('../../../src/data/managers/certificate-manager')
 const ServicesService = require('../../../src/services/services-service')
 const K8sClient = require('../../../src/utils/k8s-client')
 const databaseProvider = require('../../../src/data/providers/database-factory')
@@ -181,7 +184,57 @@ describe('fog-platform-sweep-job', () => {
     })
   })
 
+  describe('shouldEnqueueFogSweep() for a router that connects to itself', () => {
+    beforeEach(() => {
+      $sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves({
+        fogUuid: 'fog-1', generation: 1, spec: { routerMode: 'interior', natsMode: 'none' }
+      })
+      $sandbox.stub(FogPlatformStatusManager, 'getParsedStatus').resolves({ phase: 'Ready', observedGeneration: 1 })
+      $sandbox.stub(FogPlatformReconcileTaskManager, 'getEntity').returns({ findOne: $sandbox.stub().resolves(null) })
+      $sandbox.stub(RouterManager, 'findOne').resolves({ id: 7, isEdge: false })
+      $sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
+      $sandbox.stub(FogManager, 'findOneWithTags').resolves({ uuid: 'fog-1', tags: [] })
+      $sandbox.stub(MicroservicesService, 'hasMissingNatsCaForFog').resolves(false)
+      $sandbox.stub(RouterConnectionManager, 'findOne').resolves(null)
+    })
+
+    it('reconciles the agent until the connection is gone', async () => {
+      RouterConnectionManager.findOne.withArgs({ sourceRouter: 7, destRouter: 7 }, transaction).resolves({ id: 1 })
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(true)
+
+      RouterConnectionManager.findOne.withArgs({ sourceRouter: 7, destRouter: 7 }, transaction).resolves(null)
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(false)
+    })
+  })
+
   describe('shouldEnqueueServiceSweep()', () => {
+    context('when an agent was set up before TLS on the NATS client port', () => {
+      const spec = { routerMode: 'none', natsMode: 'leaf', host: '10.0.0.5' }
+
+      beforeEach(() => {
+        $sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves({ fogUuid: 'fog-1', generation: 1, spec })
+        $sandbox.stub(FogPlatformStatusManager, 'getParsedStatus').resolves({ phase: 'Ready', observedGeneration: 1 })
+        $sandbox.stub(FogPlatformReconcileTaskManager, 'getEntity').returns({ findOne: $sandbox.stub().resolves(null) })
+        $sandbox.stub(RouterManager, 'findOne').resolves(null)
+        $sandbox.stub(NatsInstanceManager, 'findByFog').resolves({ id: 1, isLeaf: true })
+        $sandbox.stub(FogManager, 'findOne').resolves({ uuid: 'fog-1', name: 'edge-1', host: '10.0.0.5' })
+        $sandbox.stub(CertificateManager, 'findCertificateByName')
+        $sandbox.stub(MicroservicesService, 'hasMissingNatsCaForFog').resolves(false)
+      })
+
+      it('detects a certificate without the hosts of local clients', async () => {
+        CertificateManager.findCertificateByName.resolves({ hosts: '10.0.0.5,nats.default.svc.bridge.local' })
+        expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(true)
+      })
+
+      it('detects a microservice without the CA, and nothing once both are current', async () => {
+        CertificateManager.findCertificateByName.resolves({ hosts: '10.0.0.5,nats.default.svc.bridge.local,localhost,127.0.0.1' })
+        expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(false)
+        MicroservicesService.hasMissingNatsCaForFog.resolves(true)
+        expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(true)
+      })
+    })
+
     it('detects hub drift for ready services', async () => {
       const service = {
         name: 'api-gateway',
