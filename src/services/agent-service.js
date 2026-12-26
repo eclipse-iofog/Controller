@@ -838,10 +838,10 @@ const getAgentLinkedVolumeMounts = async function (fog, transaction) {
     'configMapName',
     'secretName'
   ]
-  const resources = await fog.getVolumeMounts({ attributes: resourceAttributes })
+  const resources = await fog.getVolumeMounts({ attributes: resourceAttributes, transaction })
   for (const resource of resources) {
     const resourceObject = resource.toJSON()
-    let data = {}
+    let data = null
     let type = null
 
     if (resourceObject.configMapName) {
@@ -871,6 +871,13 @@ const getAgentLinkedVolumeMounts = async function (fog, transaction) {
           }, {})
         }
       }
+    }
+
+    // The agent keeps what it gets until the version changes, so an empty volume would stay empty.
+    // The secret or config map is missing when it is deleted during this request.
+    if (!data) {
+      logger.warn(`Volume mount ${resourceObject.name} is not sent to agent ${fog.uuid}: its ${type || 'source'} does not exist`)
+      continue
     }
 
     // Create final response object without configMapName and secretName

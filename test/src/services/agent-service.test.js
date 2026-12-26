@@ -20,6 +20,8 @@ const RegistryManager = require('../../../src/data/managers/registry-manager')
 const TunnelManager = require('../../../src/data/managers/tunnel-manager')
 const ioFogVersionCommandManager = require('../../../src/data/managers/iofog-version-command-manager')
 const ioFogProvisionKeyManager = require('../../../src/data/managers/iofog-provision-key-manager')
+const SecretManager = require('../../../src/data/managers/secret-manager')
+const ConfigMapManager = require('../../../src/data/managers/config-map-manager')
 const Sequelize = require('sequelize')
 const Op = Sequelize.Op
 const path = require('path')
@@ -1773,6 +1775,51 @@ describe('Agent Service', () => {
 
       it('omits semver from response', () => {
         return expect($subject).to.eventually.eql($response)
+      })
+    })
+  })
+
+  describe('.getAgentLinkedVolumeMounts()', () => {
+    const transaction = {}
+    const mount = (fields) => ({ toJSON: () => ({ uuid: `${fields.name}-uuid`, version: 1, ...fields }) })
+
+    def('getVolumeMounts', () => $sandbox.stub().resolves([
+      mount({ name: 'creds', secretName: 'creds' }),
+      mount({ name: 'settings', configMapName: 'settings' }),
+      mount({ name: 'empty', configMapName: 'empty' })
+    ]))
+    def('fog', () => ({ uuid: 'testUuid', getVolumeMounts: $getVolumeMounts }))
+    def('secret', () => ({ type: 'Opaque', data: { key: 'one' } }))
+    def('configMap', () => ({ data: { key: 'two' } }))
+    def('subject', () => $subject.getAgentLinkedVolumeMounts($fog, transaction))
+
+    beforeEach(() => {
+      $sandbox.stub(SecretManager, 'getSecret').resolves($secret)
+      $sandbox.stub(ConfigMapManager, 'getConfigMap').resolves($configMap)
+      ConfigMapManager.getConfigMap.withArgs('empty').resolves({ data: {} })
+    })
+
+    it('reads the list and the content in the same transaction', async () => {
+      await $subject
+      expect($getVolumeMounts).to.have.been.calledWith(sinon.match({ transaction: sinon.match.same(transaction) }))
+      expect(SecretManager.getSecret).to.have.been.calledWith('creds', sinon.match.same(transaction))
+      expect(ConfigMapManager.getConfigMap).to.have.been.calledWith('settings', sinon.match.same(transaction))
+    })
+
+    it('returns the encoded content', () => {
+      return expect($subject).to.eventually.eql([
+        { uuid: 'creds-uuid', name: 'creds', version: 1, type: 'secret', data: { key: 'b25l' } },
+        { uuid: 'settings-uuid', name: 'settings', version: 1, type: 'configMap', data: { key: 'dHdv' } },
+        { uuid: 'empty-uuid', name: 'empty', version: 1, type: 'configMap', data: {} }
+      ])
+    })
+
+    context('when the secret and a config map do not exist', () => {
+      def('secret', () => null)
+      def('configMap', () => null)
+
+      it('leaves out their volume mounts', async () => {
+        expect((await $subject).map(({ name }) => name)).to.eql(['empty'])
       })
     })
   })
