@@ -1367,7 +1367,14 @@ describe('Agent Service', () => {
     })
 
     context('when MicroserviceManager#findAllActiveApplicationMicroservices() succeeds', () => {
+      it('leaves a microservice without a rebuild request alone', async () => {
+        await $subject
+        expect(MicroserviceManager.update).to.not.have.been.called
+      })
+
       context('when MicroserviceManager#update succeeds', () => {
+        def('findAllMicroservicesResponse', () => Promise.resolve([{ ...microserviceWithValidImage, rebuild: true }]))
+
         it('calls MicroserviceManager.update with correct args', async () => {
           await $subject
           expect(MicroserviceManager.update).to.have.been.calledWith({

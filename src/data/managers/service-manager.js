@@ -21,8 +21,7 @@ class ServiceManager extends BaseManager {
             attributes: []
           }
         }
-      ]
-    }, {
+      ],
       transaction
     })
   }
@@ -38,15 +37,17 @@ class ServiceManager extends BaseManager {
             attributes: []
           }
         }
-      ]
-    }, { transaction })
+      ],
+      transaction
+    })
   }
 
   async setTags (serviceId, tagIds, transaction) {
     // First remove all existing tags
     await ServiceTag.destroy({
-      where: { service_id: serviceId }
-    }, { transaction })
+      where: { service_id: serviceId },
+      transaction
+    })
 
     // Then add new tags
     if (tagIds && tagIds.length > 0) {
@@ -70,8 +71,9 @@ class ServiceManager extends BaseManager {
       where: {
         service_id: serviceId,
         tag_id: tagId
-      }
-    }, { transaction })
+      },
+      transaction
+    })
   }
 }
 

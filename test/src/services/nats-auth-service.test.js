@@ -61,8 +61,8 @@ describe('NATS Auth Service', () => {
     }
 
     beforeEach(() => {
-      $sandbox.stub(NatsAccountRuleManager, 'updateOrCreate').resolves()
-      $sandbox.stub(NatsUserRuleManager, 'updateOrCreate').resolves()
+      $sandbox.stub(NatsAccountRuleManager, 'createOrUpdateIfChanged').resolves()
+      $sandbox.stub(NatsUserRuleManager, 'createOrUpdateIfChanged').resolves()
       $sandbox.stub(MicroserviceManager, 'findOne').callsFake(({ uuid }) => {
         if (uuid === microserviceUuid) return Promise.resolve(microservice)
         return Promise.resolve(null)
@@ -182,8 +182,8 @@ describe('NATS Auth Service', () => {
     beforeEach(() => {
       createdAccount = null
       createdUser = null
-      $sandbox.stub(NatsAccountRuleManager, 'updateOrCreate').resolves()
-      $sandbox.stub(NatsUserRuleManager, 'updateOrCreate').resolves()
+      $sandbox.stub(NatsAccountRuleManager, 'createOrUpdateIfChanged').resolves()
+      $sandbox.stub(NatsUserRuleManager, 'createOrUpdateIfChanged').resolves()
       $sandbox.stub(ReconcileOutboxManager, 'enqueueNats').resolves()
       $sandbox.stub(NatsOperatorManager, 'findOne').resolves(operator)
       $sandbox.stub(SecretService, 'getSecretEndpoint').callsFake((secretName) => {

@@ -184,6 +184,7 @@ describe('Application Service', () => {
         }
         return Promise.resolve(null)
       })
+      $sandbox.stub(ApplicationManager, 'findOneForUpdate').callsFake((...args) => ApplicationManager.findOne(...args))
       $sandbox.stub(AppHelper, 'deleteUndefinedFields').callsFake((value) => value)
       $sandbox.stub(ApplicationManager, 'update').resolves()
     })
@@ -269,6 +270,7 @@ describe('Application Service', () => {
     beforeEach(() => {
       $sandbox.stub(Validator, 'validate').resolves(true)
       $sandbox.stub(ApplicationManager, 'findOne').resolves(oldApplication)
+      $sandbox.stub(ApplicationManager, 'findOneForUpdate').callsFake((...args) => ApplicationManager.findOne(...args))
       $sandbox.stub(AppHelper, 'deleteUndefinedFields').callsFake((value) => value)
       $sandbox.stub(ApplicationManager, 'update').resolves()
     })

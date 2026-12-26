@@ -16,9 +16,11 @@ const {
   getWriteQueueBackpressureDepth,
   runInTransaction,
   runSqliteReadOutsideQueue,
+  schedulePostCommitBackground,
   runWithTransactionContext,
   shedBackgroundLane
 } = require('../../../src/helpers/transaction-runner')
+const { markDeadlocks } = require('../../../src/helpers/db-busy-retry')
 const { TransactionTimeoutError, QueueBackpressureError } = require('../../../src/helpers/errors')
 const { registerSqlitePragmas, applySqlitePragmas } = require('../../../src/helpers/sqlite-pragmas')
 
@@ -163,6 +165,38 @@ describe('transaction-runner', () => {
     expect(rows).to.deep.equal([{ label: 'retried' }])
   })
 
+  for (const [reaction, handle] of [
+    ['ignores', () => {}],
+    ['replaces', () => { throw new Error('Failed to link the volume mount') }]
+  ]) {
+    it(`runs a transaction again after a deadlock when the code ${reaction} the error`, async () => {
+      const query = sequelize.query
+      let deadlocks = 0
+      sequelize.query = function (sql, ...rest) {
+        if (/INSERT INTO tx_runner_test/.test(sql) && deadlocks === 0) {
+          deadlocks++
+          return Promise.reject(Object.assign(new Error('deadlock detected'), { parent: { code: '40P01' } }))
+        }
+        return query.call(this, sql, ...rest)
+      }
+      markDeadlocks(sequelize)
+
+      let runs = 0
+      await runInTransaction(async (transaction) => {
+        runs++
+        try {
+          await sequelize.query('INSERT INTO tx_runner_test (label) VALUES (\'after deadlock\')', { transaction })
+        } catch (error) {
+          handle()
+        }
+      })
+
+      expect(runs).to.equal(2)
+      const [rows] = await query.call(sequelize, 'SELECT label FROM tx_runner_test')
+      expect(rows).to.deep.equal([{ label: 'after deadlock' }])
+    })
+  }
+
   it('skips the global sqlite queue for mysql provider', async () => {
     process.env.DB_PROVIDER = 'mysql'
 
@@ -261,6 +295,23 @@ describe('transaction-runner', () => {
     ])
 
     expect(tx2StartedWhileTx1Running).to.equal(true)
+  })
+
+  it('runs post-commit work after the commit, and not after a rollback', async () => {
+    const steps = []
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 50))
+    const update = (label, end) => runInTransaction(async () => {
+      schedulePostCommitBackground('test.post-commit', async () => { steps.push(`${label} background`) })
+      await tick()
+      steps.push(label)
+      end()
+    })
+
+    await update('commit', () => {})
+    await update('rollback', () => { throw new Error('failed') }).catch(() => {})
+    await tick()
+    expect(steps[0]).to.equal('commit')
+    expect(steps).to.have.members(['commit', 'commit background', 'rollback'])
   })
 
   it('runWithTransactionContext skips duplicate ALS frame when same tx active', async () => {

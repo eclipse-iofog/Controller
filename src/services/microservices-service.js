@@ -944,7 +944,8 @@ function _identityOverlayFromRequest (request, existing = null) {
 
 async function _applyMicroserviceTemplateOverlay (microserviceData, isCLI, transaction, existing = null) {
   if (!microserviceData.template || !microserviceData.template.name) {
-    return microserviceData
+    // A copy: a transaction that is tried again starts from the original request
+    return { ...microserviceData }
   }
 
   const MicroserviceTemplateService = require('./microservice-template-service')
@@ -1533,7 +1534,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
   if (microserviceDataUpdate.iofogUuid && microservice.iofogUuid !== microserviceDataUpdate.iofogUuid) {
     // Moving to new agent
     // make sure all ports are available
-    const ports = await microservice.getPorts()
+    const ports = await microservice.getPorts({ transaction })
     const data = {
       ports: [],
       iofogUuid: microserviceDataUpdate.iofogUuid
@@ -1604,7 +1605,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
       const catalogItem = await CatalogService.getSystemCatalogItem(microservice.catalogItemId, isCLI, transaction)
       images = catalogItem.images
     } else {
-      images = await microservice.getImages()
+      images = await microservice.getImages({ transaction })
     }
     _validateImageArch(microserviceData, fog, images)
     const shouldValidateRuntime = microserviceDataUpdate.runtime !== undefined ||
@@ -1808,7 +1809,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
   if (microserviceDataUpdate.iofogUuid && microservice.iofogUuid !== microserviceDataUpdate.iofogUuid) {
     // Moving to new agent
     // make sure all ports are available
-    const ports = await microservice.getPorts()
+    const ports = await microservice.getPorts({ transaction })
     const data = {
       ports: [],
       iofogUuid: microserviceDataUpdate.iofogUuid
@@ -1888,7 +1889,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
       const catalogItem = await CatalogService.getCatalogItem(microservice.catalogItemId, isCLI, transaction)
       images = catalogItem.images
     } else {
-      images = await microservice.getImages()
+      images = await microservice.getImages({ transaction })
     }
     _validateImageArch(microserviceData, fog, images)
     const shouldValidateRuntime = microserviceDataUpdate.runtime !== undefined ||

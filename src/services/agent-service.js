@@ -609,11 +609,14 @@ const getAgentMicroservices = async function (fog, transaction) {
     }
 
     response.push(responseMicroservice)
-    await MicroserviceManager.update({
-      uuid: microservice.uuid
-    }, {
-      rebuild: false
-    }, transaction)
+    // Only a request that this answer holds: a newer one must reach the agent with its next read
+    if (microservice.rebuild) {
+      await MicroserviceManager.update({
+        uuid: microservice.uuid
+      }, {
+        rebuild: false
+      }, transaction)
+    }
   }
 
   return {

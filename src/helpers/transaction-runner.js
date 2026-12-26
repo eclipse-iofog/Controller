@@ -2,7 +2,7 @@ const { AsyncLocalStorage } = require('async_hooks')
 const databaseProvider = require('../data/providers/database-factory')
 const config = require('../config')
 const logger = require('../logger')
-const { withDbBusyRetry } = require('./db-busy-retry')
+const { runMarkedTransaction, withDbBusyRetry } = require('./db-busy-retry')
 const { TransactionTimeoutError, QueueBackpressureError } = require('./errors')
 const {
   maybeRecordConnectionInvalidated,
@@ -276,7 +276,7 @@ async function executeTransaction (fn, options) {
   try {
     const result = await withTransactionTimeout(
       withDbBusyRetry(
-        () => sequelize.transaction((transaction) => {
+        () => runMarkedTransaction((run) => sequelize.transaction(run), (transaction) => {
           return activeTransactionStore.run({ transaction, priority }, async () => fn(transaction))
         }),
         options
@@ -435,14 +435,15 @@ async function runWithTransactionContext (transaction, priority, fn) {
 }
 
 /**
- * Defer work until after the current API tick so a committed ALS parent tx cannot
- * be reused. Always runs fn inside a fresh PRIORITY_BACKGROUND transaction (R138).
+ * Run work after the transaction that is active now has been committed. Without an active
+ * transaction it runs after the current API tick. It is dropped when the transaction is rolled back.
+ * Always runs fn inside a fresh PRIORITY_BACKGROUND transaction (R138).
  *
  * @param {string} label - transaction-runner label for metrics/logging
  * @param {Function} fn - async (transaction) => result
  */
 function schedulePostCommitBackground (label, fn) {
-  setImmediate(async () => {
+  const run = () => setImmediate(async () => {
     try {
       await runInTransaction(fn, { priority: PRIORITY_BACKGROUND, label })
     } catch (error) {
@@ -453,6 +454,14 @@ function schedulePostCommitBackground (label, fn) {
       logger.error({ err: error, msg: 'Deferred background transaction failed', label })
     }
   })
+
+  // mysql/postgres run transactions side by side: started now, fn would not see the changes yet
+  const transaction = getActiveTransaction()
+  if (transaction && typeof transaction.afterCommit === 'function' && !transaction.finished) {
+    transaction.afterCommit(run)
+  } else {
+    run()
+  }
 }
 
 function _resetQueueForTests () {

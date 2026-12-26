@@ -14,6 +14,7 @@ const NatsUserRuleManager = require('../data/managers/nats-user-rule-manager')
 const MicroserviceManager = require('../data/managers/microservice-manager')
 const TransactionDecorator = require('../decorators/transaction-decorator')
 const ReconcileOutboxManager = require('../data/managers/reconcile-outbox-manager')
+const { markForRetry } = require('../helpers/db-busy-retry')
 const { runInTransaction, PRIORITY_BACKGROUND, schedulePostCommitBackground } = require('../helpers/transaction-runner')
 const logger = require('../logger')
 const NatsSystemRules = require('../config/nats-system-rules')
@@ -336,7 +337,15 @@ async function ensureOperator (transaction, ...rest) {
   const operatorJwt = await encodeOperator(operatorName, operatorKp)
   const operatorSeed = new TextDecoder().decode(operatorKp.getSeed())
 
-  await _upsertOpaqueSecret(OPERATOR_SEED_SECRET, { seed: operatorSeed }, transaction)
+  try {
+    await _upsertOpaqueSecret(OPERATOR_SEED_SECRET, { seed: operatorSeed }, transaction)
+  } catch (error) {
+    if (error.name === 'SequelizeUniqueConstraintError') {
+      // A parallel transaction created the operator: this one uses it when it runs again
+      markForRetry(transaction, error)
+    }
+    throw error
+  }
 
   const created = await NatsOperatorManager.create({
     name: operatorName,
@@ -835,16 +844,17 @@ async function createMqttBearerUser (applicationId, userName, expiresIn, natsRul
   return { account, user: natsUser, bearerJwt: userJwt }
 }
 
+/** Every NATS change comes through here, so it must not lock the rules that all of them share. */
 async function ensureDefaultRules (transaction) {
   for (const accountRule of NatsSystemRules.getSystemAccountRuleDefinitions()) {
     const data = { name: accountRule.name, ...accountRule }
     if (Array.isArray(data.exports)) data.exports = JSON.stringify(data.exports)
     if (Array.isArray(data.imports)) data.imports = JSON.stringify(data.imports)
-    await NatsAccountRuleManager.updateOrCreate({ name: accountRule.name }, data, transaction)
+    await NatsAccountRuleManager.createOrUpdateIfChanged({ name: accountRule.name }, data, transaction)
   }
   for (const userRule of NatsSystemRules.getSystemUserRuleDefinitions()) {
     const data = _normalizeSystemUserRuleForPersistence(userRule)
-    await NatsUserRuleManager.updateOrCreate({ name: userRule.name }, { name: userRule.name, ...data }, transaction)
+    await NatsUserRuleManager.createOrUpdateIfChanged({ name: userRule.name }, { name: userRule.name, ...data }, transaction)
   }
 }
 
