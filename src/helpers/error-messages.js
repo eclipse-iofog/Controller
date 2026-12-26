@@ -73,6 +73,7 @@ module.exports = {
     INVALID_ROUTE: 'Route parsing error. Please provide valid route.'
   },
   INVALID_VERSION_COMMAND_UPGRADE: 'Can\'t upgrade version now. Latest is already installed',
+  VERSION_ALREADY_INSTALLED: 'Can\'t upgrade version now. Version {} is already installed',
   INVALID_VERSION_COMMAND_ROLLBACK: 'Can\'t rollback version now. There are no backups on agent',
   CATALOG_ITEM_IMAGES_IS_FROZEN: 'Can\'t update catalog item images for item used for running microservices',
   CATALOG_UPDATE_NO_FIELDS: 'Add some parameters which should be updated.',

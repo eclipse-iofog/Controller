@@ -1034,6 +1034,20 @@ async function generateProvisioningKeyEndPoint (fogData, isCLI, transaction) {
   }
 }
 
+/** isReadyToUpgrade only tells about the latest release, so it doesn't count for a version that the request names. */
+function _checkVersionUpgrade (fog, semver) {
+  if (!semver) {
+    if (!fog.isReadyToUpgrade) {
+      throw new Errors.ValidationError(ErrorMessages.INVALID_VERSION_COMMAND_UPGRADE)
+    }
+    return
+  }
+  const withoutPrefix = (version) => (version || '').replace(/^v/, '')
+  if (withoutPrefix(fog.version) === withoutPrefix(semver)) {
+    throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.VERSION_ALREADY_INSTALLED, semver))
+  }
+}
+
 async function setFogVersionCommandEndPoint (fogVersionData, isCLI, transaction) {
   const validationData = {
     uuid: fogVersionData.uuid,
@@ -1060,8 +1074,8 @@ async function setFogVersionCommandEndPoint (fogVersionData, isCLI, transaction)
   if (!fog.isReadyToRollback && fogVersionData.versionCommand === 'rollback') {
     throw new Errors.ValidationError(ErrorMessages.INVALID_VERSION_COMMAND_ROLLBACK)
   }
-  if (!fog.isReadyToUpgrade && fogVersionData.versionCommand === 'upgrade') {
-    throw new Errors.ValidationError(ErrorMessages.INVALID_VERSION_COMMAND_UPGRADE)
+  if (fogVersionData.versionCommand === 'upgrade') {
+    _checkVersionUpgrade(fog, fogVersionData.semver)
   }
 
   await generateProvisioningKeyEndPoint({ uuid: fogVersionData.uuid }, isCLI, transaction)
