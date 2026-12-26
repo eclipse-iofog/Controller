@@ -76,6 +76,26 @@ describe('reconcile-outbox-keys', () => {
       .to.equal('fp:x:delete:null')
   })
 
+  it('keeps a key with many agents within the column length', () => {
+    const fogUuids = Array.from({ length: 50 }, () => crypto.randomUUID())
+    const build = (uuids, reason = 'cluster-routes-changed') => buildIdempotencyKey('nats', { reason, fogUuids: uuids })
+
+    const key = build(fogUuids)
+    expect(key).to.have.length(255)
+    expect(key).to.match(/^nats:cluster-routes-changed:/)
+    expect(build([...fogUuids].reverse())).to.equal(key)
+
+    const lastSorted = [...fogUuids].sort().pop()
+    expect(build(fogUuids.filter((uuid) => uuid !== lastSorted))).to.not.equal(key)
+    expect(build(fogUuids, 'server-deleted')).to.not.equal(key)
+  })
+
+  it('leaves a key that just fits unchanged', () => {
+    const build = (serverName) => buildIdempotencyKey('nats_peer_removal', { serverName })
+    expect(build('a'.repeat(251))).to.equal(`npr:${'a'.repeat(251)}`)
+    expect(build('a'.repeat(252))).to.match(/^npr:a+:[0-9a-f]{64}$/).and.to.have.length(255)
+  })
+
   it('builds catalog image propagation keys', () => {
     const key = buildAgentPropagationIdempotencyKey({
       scope: 'catalog',

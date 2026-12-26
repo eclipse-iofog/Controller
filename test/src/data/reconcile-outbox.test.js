@@ -240,10 +240,10 @@ describe('reconcile-outbox', () => {
 
   it('undoes only the writes of a failed row and drains the others', expectOnlyFailedRowUndone)
 
-  it('does the same on mysql/postgres (integration)', async function () {
+  async function useDatabaseServer (context) {
     const url = process.env.RECONCILE_CLAIM_HA_URL
     if (!url) {
-      this.skip()
+      context.skip()
     }
     await sequelize.close()
     const dialect = process.env.RECONCILE_CLAIM_HA_DIALECT || 'postgres'
@@ -256,7 +256,23 @@ describe('reconcile-outbox', () => {
     models.ReconcileOutbox = ReconcileOutbox
     models.sequelize = sequelize
     sandbox.stub(databaseProvider, 'sequelize').value(sequelize)
+  }
+
+  it('does the same on mysql/postgres (integration)', async function () {
+    await useDatabaseServer(this)
     await expectOnlyFailedRowUndone()
+  })
+
+  it('keeps one row for a change of many NATS servers on mysql/postgres (integration)', async function () {
+    await useDatabaseServer(this)
+    const fogUuids = Array.from({ length: 50 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`)
+    for (const uuids of [fogUuids, [...fogUuids].reverse()]) {
+      await runInTransaction((transaction) =>
+        ReconcileOutboxManager.enqueueNats({ reason: 'cluster-routes-changed', fogUuids: uuids }, transaction))
+    }
+    const rows = await ReconcileOutbox.findAll()
+    expect(rows).to.have.length(1)
+    expect(JSON.parse(rows[0].payload).fogUuids).to.have.length(50)
   })
 
   it('drains agent_propagation row and marks processed when complete', async () => {
