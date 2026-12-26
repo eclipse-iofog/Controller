@@ -650,9 +650,11 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
 async function _updateMicroserviceExtraHosts (fogUuid, host, transaction) {
   const microserviceExtraHosts = await MicroserviceExtraHostManager.findAll({ targetFogUuid: fogUuid }, transaction)
   for (const extraHost of microserviceExtraHosts) {
-    if (extraHost.value === host) continue
+    // A microservice on the same agent is reached by its container name, not by the host of the agent
+    const isContainerName = extraHost.value === `iofog_${extraHost.targetMicroserviceUuid}`
+    if (extraHost.value === host || isContainerName) continue
     extraHost.value = host
-    await extraHost.save()
+    await extraHost.save({ transaction })
     await MicroserviceExtraHostManager.updateOriginMicroserviceChangeTracking(extraHost, transaction)
   }
 }
