@@ -21,7 +21,7 @@ function sqliteClose (db) {
   })
 }
 
-const SCHEMA_VERSIONS = ['3.8.0', '3.9.0', '3.9.3', '3.9.4', '3.9.7']
+const SCHEMA_VERSIONS = ['3.8.0', '3.9.0', '3.9.3', '3.9.4', '3.9.7', '3.9.7.1']
 const BASELINE_VERSION = '3.9.4'
 
 function compareVersions (left, right) {
