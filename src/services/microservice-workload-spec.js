@@ -174,7 +174,7 @@ async function validateExtraHosts (spec, fogUuid, transaction) {
   return extraHosts
 }
 
-async function _buildEnvRecord (microserviceUuid, envData, transaction) {
+async function buildEnvRecord (microserviceUuid, envData, transaction) {
   const envObj = {
     microserviceUuid,
     key: envData.key,
@@ -225,7 +225,7 @@ async function _buildEnvRecord (microserviceUuid, envData, transaction) {
 }
 
 async function _createEnv (microserviceUuid, envData, transaction) {
-  const envObj = await _buildEnvRecord(microserviceUuid, envData, transaction)
+  const envObj = await buildEnvRecord(microserviceUuid, envData, transaction)
   await MicroserviceEnvManager.create(envObj, transaction)
 }
 
@@ -520,6 +520,7 @@ module.exports = {
   buildScalarColumns,
   buildCreateScalarColumns,
   validateExtraHosts,
+  buildEnvRecord,
   createWorkloadRelations,
   updateWorkloadRelations,
   shouldRebuildForWorkloadChange
