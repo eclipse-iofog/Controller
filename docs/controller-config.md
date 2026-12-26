@@ -188,7 +188,7 @@ Intervals below are seconds unless the name ends in `Ms`.
 | `settings.dbBusyRetryMaxAttempts` | `8` | `DB_BUSY_RETRY_MAX_ATTEMPTS` |
 | `settings.dbBusyRetryBaseMs` | `25` | `DB_BUSY_RETRY_BASE_MS` |
 
-`eventCaptureIpAddress` set to `false` stops storing client addresses on audit events. `controllerInactiveThreshold` is how long a Controller replica can miss heartbeats before it is inactive (5 minutes). `hubRouterConfigLockTimeoutSeconds` is how long a replica waits for the Kubernetes router ConfigMap lock. `sqliteEnterpriseFogWarningThreshold` logs when a sqlite deployment has more agents than this. The `dbWriteQueue*` and `dbTransaction*` and `dbBusyRetry*` keys apply to sqlite.
+`eventCaptureIpAddress` set to `false` stops storing client addresses on audit events. `controllerInactiveThreshold` is how long a Controller replica can miss heartbeats before it is inactive (5 minutes). `hubRouterConfigLockTimeoutSeconds` is how long a replica waits for the Kubernetes router ConfigMap lock. `sqliteEnterpriseFogWarningThreshold` logs when a sqlite deployment has more agents than this. The `dbWriteQueue*` keys apply to sqlite. The `dbTransaction*` and `dbBusyRetry*` keys apply to every database: Controller runs a transaction again when sqlite is busy, or when mysql or postgres ended it because of a deadlock.
 
 These YAML keys have no environment variable:
 

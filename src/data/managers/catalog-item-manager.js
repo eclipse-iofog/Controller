@@ -32,8 +32,9 @@ class CatalogItemManager extends BaseManager {
           attributes: ['infoType', 'infoFormat']
         }],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
   }
 
   findOneWithDependencies (where, attribures, transaction) {
@@ -58,8 +59,9 @@ class CatalogItemManager extends BaseManager {
           attributes: ['infoType', 'infoFormat']
         }],
       where,
-      attributes: attribures
-    }, { transaction })
+      attributes: attribures,
+      transaction
+    })
   }
 }
 

@@ -1,3 +1,4 @@
+const isEqual = require('lodash/isEqual')
 const AppHelper = require('../../helpers/app-helper')
 const Errors = require('../../helpers/errors')
 
@@ -88,6 +89,24 @@ module.exports = class BaseManager {
     } else {
       return this.create(data, transaction)
     }
+  }
+
+  /** Like updateOrCreate, but leaves the row alone, and so unlocked, when it already holds the data. */
+  async createOrUpdateIfChanged (whereData, data, transaction) {
+    AppHelper.checkTransaction(transaction)
+
+    const obj = await this.findOne(whereData, transaction)
+    if (!obj) {
+      return this.create(data, transaction)
+    }
+    // Compared through the model: databases return some types, such as BIGINT, in another form
+    const wanted = this.getEntity().build(data)
+    const changed = Object.keys(data).some((key) => data[key] !== undefined && !isEqual(obj.get(key), wanted.get(key)))
+    if (!changed) {
+      return obj
+    }
+    await this.update(whereData, data, transaction)
+    return this.findOne(whereData, transaction)
   }
 
   async updateIfChanged (whereData, newData, transaction) {

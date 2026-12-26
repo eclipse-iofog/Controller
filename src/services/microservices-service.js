@@ -49,6 +49,8 @@ const RegistryService = require('./registry-service')
 const FleetModelManager = require('../data/managers/fleet-model-manager')
 const FleetKnowledgeManager = require('../data/managers/fleet-knowledge-manager')
 const CatalogContainer = require('../helpers/microservice-container-catalog')
+const MicroserviceChanges = require('../helpers/microservice-changes')
+const WorkloadSpec = require('./microservice-workload-spec')
 const RbacServiceAccountManager = require('../data/managers/rbac-service-account-manager')
 const RbacRoleManager = require('../data/managers/rbac-role-manager')
 const NatsAuthService = require('./nats-auth-service')
@@ -92,6 +94,7 @@ async function _resolveServiceAccountForUserResponse (microservice, transaction)
   }
 }
 const NATS_CREDS_PATH_ENV = 'NATS_CREDS_PATH'
+const NATS_CREDS_MOUNT_DIR = '/etc/nats/creds'
 const NATS_SERVER_URL_ENV = 'NATS_SERVER_URL'
 const NATS_CA_PATH_ENV = 'NATS_CA_PATH'
 
@@ -250,7 +253,7 @@ async function _ensureNatsCredsForMicroservice (microservice, transaction) {
   const application = microservice.application || await ApplicationManager.findOne({ id: microservice.applicationId }, transaction)
   const accountName = application ? application.name : account.name
   const credsPath = `${slugifyName(accountName, 64)}/${slugifyName(microservice.name, 64)}.creds`
-  const containerDest = '/etc/nats/creds'
+  const containerDest = NATS_CREDS_MOUNT_DIR
   const existingMapping = await VolumeMappingManager.findOne({
     microserviceUuid: microservice.uuid,
     hostDestination: credsSecretName,
@@ -941,7 +944,8 @@ function _identityOverlayFromRequest (request, existing = null) {
 
 async function _applyMicroserviceTemplateOverlay (microserviceData, isCLI, transaction, existing = null) {
   if (!microserviceData.template || !microserviceData.template.name) {
-    return microserviceData
+    // A copy: a transaction that is tried again starts from the original request
+    return { ...microserviceData }
   }
 
   const MicroserviceTemplateService = require('./microservice-template-service')
@@ -1316,7 +1320,7 @@ async function _updateRelatedExtraHostTargetFog (extraHost, newFogUuid, transact
   }
   extraHost.targetFogUuid = fog.uuid
   extraHost.value = fog.host
-  await extraHost.save()
+  await extraHost.save({ transaction })
   // Update tracking change for microservice
   await MicroserviceExtraHostManager.updateOriginMicroserviceChangeTracking(extraHost, transaction)
 }
@@ -1335,6 +1339,100 @@ async function _updateRelatedExtraHosts (updatedMicroservice, transaction) {
       await _updateRelatedExtraHostTargetFog(extraHost, updatedMicroservice.iofogUuid, transaction)
     }
   }
+}
+
+/** Loads the child rows of the fields that an update contains. */
+async function _loadStoredWorkload (microservice, microserviceData, transaction) {
+  const managers = {
+    env: MicroserviceEnvManager,
+    volumeMappings: VolumeMappingManager,
+    extraHosts: MicroserviceExtraHostManager,
+    cdiDevices: MicroserviceCdiDevManager,
+    capAdd: MicroserviceCapAddManager,
+    capDrop: MicroserviceCapDropManager,
+    healthCheck: MicroserviceHealthCheckManager,
+    entrypoint: MicroserviceEntrypointManager,
+    devices: MicroserviceDeviceManager,
+    tmpfs: MicroserviceTmpfsManager,
+    ulimits: MicroserviceUlimitManager
+  }
+  const where = { microserviceUuid: microservice.uuid }
+  const stored = {}
+  for (const [field, manager] of Object.entries(managers)) {
+    if (microserviceData[field] !== undefined) {
+      stored[field] = CatalogContainer.sortRowsById(await manager.findAll(where, transaction))
+    }
+  }
+  if (CatalogContainer.resolveProcessArgv(microserviceData) !== undefined) {
+    stored.cmd = await MicroserviceArgManager.findAll(where, transaction)
+  }
+  if (microserviceData.ports !== undefined) {
+    stored.ports = CatalogContainer.sortRowsById(await MicroservicePortService.getPortMappings(microservice.uuid, transaction))
+  }
+  return stored
+}
+
+/** Controller adds these itself, so they are not part of what an update describes. */
+function _withoutManagedEnv (env, microservice) {
+  if (!microservice.natsCredsSecretName) {
+    return env
+  }
+  const managedKeys = [NATS_CREDS_PATH_ENV, NATS_SERVER_URL_ENV, NATS_CA_PATH_ENV]
+  return env.filter((it) => !managedKeys.includes(it.key))
+}
+
+function _withoutManagedVolumeMappings (volumeMappings, microservice) {
+  return volumeMappings.filter((mapping) => {
+    if (_isServiceAccountVolumeType(mapping.type)) {
+      return false
+    }
+    const isCredsMount = mapping.hostDestination === microservice.natsCredsSecretName &&
+      mapping.containerDestination === NATS_CREDS_MOUNT_DIR
+    const isCaMount = mapping.hostDestination === NatsCaService.CA_RESOURCE_NAME &&
+      mapping.containerDestination === NatsCaService.CA_MOUNT_DIR
+    return !(microservice.natsCredsSecretName && mapping.type === 'volumeMount' && (isCredsMount || isCaMount))
+  })
+}
+
+/** Tells which child rows an update changes. A field that is not in the update is no change. */
+function _findChangedRelations (microservice, stored, update) {
+  return {
+    ports: !!update.ports && MicroserviceChanges.portsChanged(update.ports, stored.ports),
+    env: !!update.env && MicroserviceChanges.envChanged(
+      _withoutManagedEnv(update.env, microservice),
+      _withoutManagedEnv(stored.env, microservice)
+    ),
+    volumeMappings: !!update.volumeMappings && MicroserviceChanges.volumeMappingsChanged(
+      _withoutManagedVolumeMappings(update.volumeMappings, microservice),
+      _withoutManagedVolumeMappings(stored.volumeMappings, microservice)
+    ),
+    extraHosts: !!update.extraHosts && MicroserviceChanges.extraHostsChanged(update.extraHosts, stored.extraHosts),
+    healthCheck: !!update.healthCheck &&
+      MicroserviceChanges.healthCheckChanged(_processHealthCheckForDB(update.healthCheck), stored.healthCheck[0]),
+    ...Object.fromEntries(['cdiDevices', 'capAdd', 'capDrop'].map((field) => [
+      field,
+      !!update[field] && MicroserviceChanges.listChanged(
+        update[field],
+        CatalogContainer.tokensFromRows(stored[field], field)
+      )
+    ]))
+  }
+}
+
+/**
+ * A changed config is no reason: the agent hands it to the running container.
+ * A move is one, because the new agent can still have an old container from before an earlier move.
+ */
+function _workloadFieldsRequireRebuild (microserviceData, update, microservice, stored) {
+  const scalarKeys = [
+    'hostNetworkMode', 'isPrivileged', 'pidMode', 'ipcMode', 'cpuSetCpus', 'memoryLimit',
+    'runAsUser', 'platform', 'runtime', 'logSize', 'schedule', 'registryId', 'iofogUuid'
+  ]
+  return scalarKeys.some((key) => MicroserviceChanges.scalarChanged(update[key], microservice[key])) ||
+    MicroserviceChanges.annotationsChanged(update.annotations, microservice.annotations) ||
+    (update.natsAccess !== undefined && !!update.natsAccess !== !!microservice.natsAccess) ||
+    MicroserviceChanges.scalarChanged(update.natsRuleId, microservice.natsRuleId) ||
+    CatalogContainer.containerFieldsRequireRebuild(microserviceData, microservice, stored)
 }
 
 async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceData, isCLI, transaction, changeTrackingEnabled = true) {
@@ -1400,6 +1498,12 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
   const extraHosts = microserviceData.extraHosts
     ? await _validateExtraHosts(microserviceData, newFog.uuid || microservice.iofogUuid, transaction)
     : null
+  // Read before the first write below, to tell which fields the update changes
+  const stored = await _loadStoredWorkload(microservice, microserviceData, transaction)
+  const env = microserviceDataUpdate.env
+    ? await _buildEnvRecords(microserviceDataUpdate.env, microserviceUuid, transaction)
+    : undefined
+  const changed = _findChangedRelations(microservice, stored, { ...microserviceDataUpdate, env, extraHosts })
   if (microservice.isController) {
     microserviceDataUpdate.schedule = 0
   }
@@ -1423,14 +1527,14 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
     transaction
   )
 
-  if (microserviceDataUpdate.ports) {
+  if (changed.ports) {
     await _updateSystemPorts(microserviceDataUpdate.ports, microservice, transaction)
   }
 
   if (microserviceDataUpdate.iofogUuid && microservice.iofogUuid !== microserviceDataUpdate.iofogUuid) {
     // Moving to new agent
     // make sure all ports are available
-    const ports = await microservice.getPorts()
+    const ports = await microservice.getPorts({ transaction })
     const data = {
       ports: [],
       iofogUuid: microserviceDataUpdate.iofogUuid
@@ -1501,7 +1605,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
       const catalogItem = await CatalogService.getSystemCatalogItem(microservice.catalogItemId, isCLI, transaction)
       images = catalogItem.images
     } else {
-      images = await microservice.getImages()
+      images = await microservice.getImages({ transaction })
     }
     _validateImageArch(microserviceData, fog, images)
     const shouldValidateRuntime = microserviceDataUpdate.runtime !== undefined ||
@@ -1514,28 +1618,13 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
     }
   }
 
-  // Set rebuild flag if needed
-  microserviceDataUpdate.rebuild = microserviceDataUpdate.rebuild || !!(
-    (microserviceDataUpdate.hostNetworkMode !== undefined && microservice.hostNetworkMode !== microserviceDataUpdate.hostNetworkMode) ||
-    (microserviceDataUpdate.isPrivileged !== undefined && microservice.isPrivileged !== microserviceDataUpdate.isPrivileged) ||
-    microserviceDataUpdate.pidMode ||
-    microserviceDataUpdate.ipcMode ||
-    microserviceDataUpdate.cpuSetCpus ||
-    microserviceDataUpdate.memoryLimit ||
-    microserviceDataUpdate.env ||
-    microserviceDataUpdate.cmd ||
-    microserviceDataUpdate.cdiDevices ||
-    microserviceDataUpdate.annotations ||
-    microserviceDataUpdate.capAdd ||
-    microserviceDataUpdate.capDrop ||
-    microserviceDataUpdate.runAsUser ||
-    microserviceDataUpdate.platform ||
-    microserviceDataUpdate.runtime ||
-    microserviceDataUpdate.volumeMappings ||
-    microserviceDataUpdate.ports ||
-    (microserviceDataUpdate.schedule !== undefined && microserviceDataUpdate.schedule !== microservice.schedule) ||
-    extraHosts
-  ) || CatalogContainer.containerFieldsRequireRebuild(microserviceData, microservice)
+  // Without a reason to rebuild, the flag stays as it is: the agent may not have read an earlier request yet
+  if (microserviceDataUpdate.rebuild || Object.values(changed).some(Boolean) ||
+      _workloadFieldsRequireRebuild(microserviceData, microserviceDataUpdate, microservice, stored)) {
+    microserviceDataUpdate.rebuild = true
+  } else {
+    delete microserviceDataUpdate.rebuild
+  }
   const updatedMicroservice = await MicroserviceManager.updateAndFind(query, microserviceDataUpdate, transaction)
 
   if (extraHosts) {
@@ -1546,7 +1635,7 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
   await _updateRelatedExtraHosts(updatedMicroservice, transaction)
 
   if (microserviceDataUpdate.volumeMappings) {
-    await _updateVolumeMappings(microserviceDataUpdate.volumeMappings, microserviceUuid, transaction)
+    await _updateVolumeMappings(microserviceDataUpdate.volumeMappings, microserviceUuid, changed.volumeMappings, transaction)
   } else if (microserviceDataUpdate.name && microserviceDataUpdate.name !== microservice.name) {
     await _injectServiceAccountVolume(
       { uuid: microserviceUuid, name: microserviceDataUpdate.name },
@@ -1554,8 +1643,8 @@ async function updateSystemMicroserviceEndPoint (microserviceUuid, microserviceD
     )
   }
 
-  if (microserviceDataUpdate.env) {
-    await _updateEnv(microserviceDataUpdate.env, microserviceUuid, transaction)
+  if (changed.env) {
+    await _updateEnv(env, microserviceUuid, transaction)
   }
 
   if (microserviceDataUpdate.cmd) {
@@ -1691,6 +1780,12 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
   const extraHosts = microserviceData.extraHosts
     ? await _validateExtraHosts(microserviceData, newFog.uuid || microservice.iofogUuid, transaction)
     : null
+  // Read before the first write below, to tell which fields the update changes
+  const stored = await _loadStoredWorkload(microservice, microserviceData, transaction)
+  const env = microserviceDataUpdate.env
+    ? await _buildEnvRecords(microserviceDataUpdate.env, microserviceUuid, transaction)
+    : undefined
+  const changed = _findChangedRelations(microservice, stored, { ...microserviceDataUpdate, env, extraHosts })
   const application = await ApplicationManager.findOne({ id: microservice.applicationId }, transaction)
   if (microserviceDataUpdate.natsAccess === true && (!application || !application.natsAccess)) {
     throw new Errors.ValidationError('Microservice natsAccess requires application natsAccess=true')
@@ -1707,14 +1802,14 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
     microserviceDataUpdate.registryId = microservice.registryId
   }
 
-  if (microserviceDataUpdate.ports) {
+  if (changed.ports) {
     await _updatePorts(microserviceDataUpdate.ports, microservice, transaction)
   }
 
   if (microserviceDataUpdate.iofogUuid && microservice.iofogUuid !== microserviceDataUpdate.iofogUuid) {
     // Moving to new agent
     // make sure all ports are available
-    const ports = await microservice.getPorts()
+    const ports = await microservice.getPorts({ transaction })
     const data = {
       ports: [],
       iofogUuid: microserviceDataUpdate.iofogUuid
@@ -1794,7 +1889,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
       const catalogItem = await CatalogService.getCatalogItem(microservice.catalogItemId, isCLI, transaction)
       images = catalogItem.images
     } else {
-      images = await microservice.getImages()
+      images = await microservice.getImages({ transaction })
     }
     _validateImageArch(microserviceData, fog, images)
     const shouldValidateRuntime = microserviceDataUpdate.runtime !== undefined ||
@@ -1815,28 +1910,13 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
     transaction
   )
 
-  // Set rebuild flag if needed
-  microserviceDataUpdate.rebuild = microserviceDataUpdate.rebuild || !!(
-    (microserviceDataUpdate.hostNetworkMode !== undefined && microservice.hostNetworkMode !== microserviceDataUpdate.hostNetworkMode) ||
-    (microserviceDataUpdate.isPrivileged !== undefined && microservice.isPrivileged !== microserviceDataUpdate.isPrivileged) ||
-    microserviceDataUpdate.pidMode ||
-    microserviceDataUpdate.ipcMode ||
-    microserviceDataUpdate.cpuSetCpus ||
-    microserviceDataUpdate.memoryLimit ||
-    microserviceDataUpdate.env ||
-    microserviceDataUpdate.cmd ||
-    microserviceDataUpdate.cdiDevices ||
-    microserviceDataUpdate.capAdd ||
-    microserviceDataUpdate.capDrop ||
-    microserviceDataUpdate.annotations ||
-    microserviceDataUpdate.runAsUser ||
-    microserviceDataUpdate.platform ||
-    microserviceDataUpdate.runtime ||
-    microserviceDataUpdate.volumeMappings ||
-    microserviceDataUpdate.ports ||
-    (microserviceDataUpdate.schedule !== undefined && microserviceDataUpdate.schedule !== microservice.schedule) ||
-    extraHosts
-  ) || CatalogContainer.containerFieldsRequireRebuild(microserviceData, microservice)
+  // Without a reason to rebuild, the flag stays as it is: the agent may not have read an earlier request yet
+  if (microserviceDataUpdate.rebuild || Object.values(changed).some(Boolean) ||
+      _workloadFieldsRequireRebuild(microserviceData, microserviceDataUpdate, microservice, stored)) {
+    microserviceDataUpdate.rebuild = true
+  } else {
+    delete microserviceDataUpdate.rebuild
+  }
   const updatedMicroservice = await MicroserviceManager.updateAndFind(query, microserviceDataUpdate, transaction)
 
   if (extraHosts) {
@@ -1847,7 +1927,7 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
   await _updateRelatedExtraHosts(updatedMicroservice, transaction)
 
   if (microserviceDataUpdate.volumeMappings) {
-    await _updateVolumeMappings(microserviceDataUpdate.volumeMappings, microserviceUuid, transaction)
+    await _updateVolumeMappings(microserviceDataUpdate.volumeMappings, microserviceUuid, changed.volumeMappings, transaction)
   } else if (microserviceDataUpdate.name && microserviceDataUpdate.name !== microservice.name) {
     await _injectServiceAccountVolume(
       { uuid: microserviceUuid, name: microserviceDataUpdate.name },
@@ -1855,8 +1935,8 @@ async function updateMicroserviceEndPoint (microserviceUuid, microserviceData, i
     )
   }
 
-  if (microserviceDataUpdate.env) {
-    await _updateEnv(microserviceDataUpdate.env, microserviceUuid, transaction)
+  if (changed.env) {
+    await _updateEnv(env, microserviceUuid, transaction)
   }
 
   if (microserviceDataUpdate.cmd) {
@@ -2933,7 +3013,8 @@ async function _createVolumeMappings (microservice, volumeMappings, transaction)
   await VolumeMappingManager.bulkCreate(mappings, transaction)
 }
 
-async function _updateVolumeMappings (volumeMappings, microserviceUuid, transaction) {
+/** Checks the mappings and links their volume mounts to the agent. Writes them only when they changed. */
+async function _updateVolumeMappings (volumeMappings, microserviceUuid, changed, transaction) {
   // Get microservice to find fogUuid for volume mount validation
   const microservice = await MicroserviceManager.findOne({ uuid: microserviceUuid }, transaction)
   if (!microservice) {
@@ -2953,6 +3034,11 @@ async function _updateVolumeMappings (volumeMappings, microserviceUuid, transact
         await _validateVolumeMountReference(volumeMapping.hostDestination, type, microservice.iofogUuid, transaction)
       }
     }
+  }
+
+  if (!changed) {
+    await _injectServiceAccountVolume(microservice, transaction)
+    return
   }
 
   await VolumeMappingManager.delete({
@@ -2998,61 +3084,20 @@ async function _updateExtraHosts (extraHosts, microserviceUuid, transaction) {
   }
 }
 
-async function _updateEnv (env, microserviceUuid, transaction) {
+async function _buildEnvRecords (env, microserviceUuid, transaction) {
+  const records = []
+  for (const envData of env) {
+    records.push(await WorkloadSpec.buildEnvRecord(microserviceUuid, envData, transaction))
+  }
+  return records
+}
+
+async function _updateEnv (envRecords, microserviceUuid, transaction) {
   await MicroserviceEnvManager.delete({
     microserviceUuid
   }, transaction)
-  for (const envData of env) {
-    const envObj = {
-      microserviceUuid,
-      key: envData.key,
-      value: envData.value
-    }
-
-    // Handle valueFromSecret
-    if (envData.valueFromSecret) {
-      const [secretName, dataKey] = envData.valueFromSecret.split('/')
-      if (!secretName || !dataKey) {
-        throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_SECRET_REFERENCE, envData.valueFromSecret))
-      }
-      const secret = await SecretManager.getSecret(secretName, transaction)
-      if (!secret) {
-        throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.SECRET_NOT_FOUND, secretName))
-      }
-      if (!secret.data[dataKey]) {
-        throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.SECRET_KEY_NOT_FOUND, dataKey, secretName))
-      }
-      // If it's a TLS secret, decode the base64 value
-      if (secret.type === 'tls') {
-        try {
-          envObj.value = Buffer.from(secret.data[dataKey], 'base64').toString('utf-8')
-        } catch (error) {
-          throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_BASE64_VALUE, dataKey, secretName))
-        }
-      } else {
-        envObj.value = secret.data[dataKey]
-      }
-      envObj.valueFromSecret = envData.valueFromSecret
-    }
-
-    // Handle valueFromConfigMap
-    if (envData.valueFromConfigMap) {
-      const [configMapName, dataKey] = envData.valueFromConfigMap.split('/')
-      if (!configMapName || !dataKey) {
-        throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_CONFIGMAP_REFERENCE, envData.valueFromConfigMap))
-      }
-      const configMap = await ConfigMapManager.getConfigMap(configMapName, transaction)
-      if (!configMap) {
-        throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.CONFIGMAP_NOT_FOUND, configMapName))
-      }
-      if (!configMap.data[dataKey]) {
-        throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.CONFIGMAP_KEY_NOT_FOUND, dataKey, configMapName))
-      }
-      envObj.value = configMap.data[dataKey]
-      envObj.valueFromConfigMap = envData.valueFromConfigMap
-    }
-
-    await MicroserviceEnvManager.create(envObj, transaction)
+  for (const envRecord of envRecords) {
+    await MicroserviceEnvManager.create(envRecord, transaction)
   }
 }
 

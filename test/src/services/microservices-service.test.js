@@ -716,6 +716,57 @@ describe('Microservices Service', () => {
       })
     })
 
+    context('when the update repeats the stored values', () => {
+      const mapping = { hostDestination: 'data', containerDestination: '/data', accessMode: 'rw', type: 'volume' }
+
+      def('updateData', () => ({
+        commands: ['run', 'fast'],
+        env: [{ key: 'A', value: '1' }],
+        ports: [{ internal: 80, external: 8080 }],
+        volumeMappings: [{ ...mapping }],
+        capAdd: [],
+        extraHosts: []
+      }))
+
+      beforeEach(() => {
+        MicroserviceArgManager.findAll.resolves([{ id: 2, cmd: 'fast' }, { id: 1, cmd: 'run' }])
+        $sandbox.stub(MicroserviceEnvManager, 'findAll').resolves([{ id: 1, key: 'A', value: '1' }])
+        $sandbox.stub(MicroserviceEnvManager, 'delete').resolves()
+        $sandbox.stub(MicroserviceCapAddManager, 'findAll').resolves([])
+        $sandbox.stub(MicroserviceCapAddManager, 'delete').resolves()
+        $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        $sandbox.stub(MicroservicePortService, 'getPortMappings').resolves([{ portInternal: 80, portExternal: 8080, isUdp: false }])
+        $sandbox.stub(MicroservicePortService, 'deletePortMappings').resolves()
+        VolumeMappingManager.findAll.resolves([
+          { id: 1, ...mapping, scope: 'private' },
+          { id: 2, hostDestination: 'x', containerDestination: '/sa', accessMode: 'ro', type: 'serviceAccount', scope: 'private' }
+        ])
+      })
+
+      it('asks for no rebuild and leaves a pending request alone', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1]).to.not.have.property('rebuild')
+      })
+
+      it('does not write the ports, variables and volumes again', async () => {
+        await $subject
+        expect(MicroservicePortService.deletePortMappings).to.not.have.been.called
+        expect(MicroserviceEnvManager.delete).to.not.have.been.called
+        expect(VolumeMappingManager.delete).to.not.have.been.called
+      })
+
+      it('rebuilds when one command changes', async () => {
+        MicroserviceArgManager.findAll.resolves([{ id: 1, cmd: 'run' }])
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].rebuild).to.equal(true)
+      })
+
+      it('rebuilds when the update asks for it', async () => {
+        await $service.updateMicroserviceEndPoint(msvcUuid, { ...$updateData, rebuild: true }, isCLI, transaction)
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].rebuild).to.equal(true)
+      })
+    })
+
     context('when the update names neither a log size nor a service account', () => {
       def('updateData', () => ({ cmd: ['run'] }))
 
@@ -1093,6 +1144,60 @@ describe('Microservices Service', () => {
         sinon.match({ schedule: 0 }),
         transaction
       )
+    })
+
+    context('when the update repeats the stored values', () => {
+      const mapping = { hostDestination: 'data', containerDestination: '/data', accessMode: 'rw', type: 'volume' }
+
+      def('updateData', () => ({
+        commands: ['run', 'fast'],
+        env: [{ key: 'A', value: '1' }],
+        ports: [{ internal: 80, external: 8080 }],
+        volumeMappings: [{ ...mapping }],
+        capAdd: [],
+        extraHosts: []
+      }))
+
+      beforeEach(() => {
+        MicroserviceManager.findOneWithCategory.resolves({
+          ...existing, schedule: 0, getPorts: () => Promise.resolve([]), getImages: () => Promise.resolve([])
+        })
+        MicroserviceArgManager.findAll.resolves([{ id: 2, cmd: 'fast' }, { id: 1, cmd: 'run' }])
+        $sandbox.stub(MicroserviceEnvManager, 'findAll').resolves([{ id: 1, key: 'A', value: '1' }])
+        $sandbox.stub(MicroserviceEnvManager, 'delete').resolves()
+        $sandbox.stub(MicroserviceCapAddManager, 'findAll').resolves([])
+        $sandbox.stub(MicroserviceCapAddManager, 'delete').resolves()
+        $sandbox.stub(MicroserviceExtraHostManager, 'delete').resolves()
+        $sandbox.stub(MicroservicePortService, 'getPortMappings').resolves([{ portInternal: 80, portExternal: 8080, isUdp: false }])
+        $sandbox.stub(MicroservicePortService, 'deletePortMappings').resolves()
+        VolumeMappingManager.findAll.resolves([
+          { id: 1, ...mapping, scope: 'private' },
+          { id: 2, hostDestination: 'x', containerDestination: '/sa', accessMode: 'ro', type: 'serviceAccount', scope: 'private' }
+        ])
+      })
+
+      it('asks for no rebuild and leaves a pending request alone', async () => {
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1]).to.not.have.property('rebuild')
+      })
+
+      it('does not write the ports, variables and volumes again', async () => {
+        await $subject
+        expect(MicroservicePortService.deletePortMappings).to.not.have.been.called
+        expect(MicroserviceEnvManager.delete).to.not.have.been.called
+        expect(VolumeMappingManager.delete).to.not.have.been.called
+      })
+
+      it('rebuilds when one command changes', async () => {
+        MicroserviceArgManager.findAll.resolves([{ id: 1, cmd: 'run' }])
+        await $subject
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].rebuild).to.equal(true)
+      })
+
+      it('rebuilds when the update asks for it', async () => {
+        await $service.updateSystemMicroserviceEndPoint(msvcUuid, { ...$updateData, rebuild: true }, isCLI, transaction)
+        expect(MicroserviceManager.updateAndFind.firstCall.args[1].rebuild).to.equal(true)
+      })
     })
 
     context('when the update names neither a log size nor a service account', () => {

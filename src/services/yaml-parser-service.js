@@ -3,6 +3,8 @@ const CatalogContainer = require('../helpers/microservice-container-catalog')
 const lget = require('lodash/get')
 const yaml = require('js-yaml')
 
+const DEFAULT_SCHEDULE = 50
+
 async function parseAppFile (fileContent) {
   const doc = yaml.load(fileContent)
   if (doc.kind !== 'Application') {
@@ -378,6 +380,14 @@ function parseMicroserviceTemplateRef (template) {
   return result
 }
 
+// potctl sends a port without a protocol as an empty one when it deploys a single microservice
+const parsePort = (port) => {
+  const { protocol, ...rest } = port || {}
+  return protocol ? port : rest
+}
+
+const parsePorts = (ports) => Array.isArray(ports) ? ports.map(parsePort) : ports
+
 const parseMicroserviceYAML = async (microservice) => {
   const { registryId, catalogItemId, images } = await parseMicroserviceImages(microservice.images)
   const container = microservice.container || {}
@@ -403,7 +413,7 @@ const parseMicroserviceYAML = async (microservice) => {
     annotations: container.annotations != null ? JSON.stringify(container.annotations) : undefined,
     capAdd: lget(microservice, 'container.capAdd', []),
     capDrop: lget(microservice, 'container.capDrop', []),
-    ports: (lget(microservice, 'container.ports', [])),
+    ports: parsePorts(lget(microservice, 'container.ports', [])),
     volumeMappings: lget(microservice, 'container.volumes', []),
     commands,
     cmd: commands,
@@ -414,7 +424,7 @@ const parseMicroserviceYAML = async (microservice) => {
     models: microservice.models,
     knowledge: microservice.knowledge,
     template: parseMicroserviceTemplateRef(microservice.template),
-    schedule: lget(microservice, 'schedule', 50),
+    schedule: lget(microservice, 'schedule', DEFAULT_SCHEDULE),
     // YAML describes the whole microservice, so one without a role means the default role
     serviceAccount: microservice.serviceAccount || {},
     natsEnabled: lget(microservice, 'natsEnabled', undefined),
@@ -441,7 +451,7 @@ const parseMicroserviceYAML = async (microservice) => {
   return microserviceData
 }
 
-async function parseMicroserviceFile (fileContent) {
+async function parseMicroserviceFile (fileContent, { isSystem = false } = {}) {
   const doc = yaml.load(fileContent)
   if (doc.kind !== 'Microservice') {
     throw new Errors.ValidationError(`Invalid kind ${doc.kind}`)
@@ -452,6 +462,10 @@ async function parseMicroserviceFile (fileContent) {
   const microservice = {
     name: lget(doc, 'metadata.name', undefined),
     ...(await parseMicroserviceYAML(doc.spec))
+  }
+  // potctl sends 0 when the YAML has no schedule. Only a system microservice can have it.
+  if (microservice.schedule === 0 && !isSystem) {
+    microservice.schedule = DEFAULT_SCHEDULE
   }
   // Name could be FQName: <app_name>/<msvc_name>
   if (microservice.name) {
@@ -953,7 +967,7 @@ async function parseMicroserviceTemplateYAML (microservice) {
   setContainerFieldIfPresent(microserviceData, container, 'tmpfs', 'tmpfs')
   setContainerFieldIfPresent(microserviceData, container, 'capAdd', 'capAdd')
   setContainerFieldIfPresent(microserviceData, container, 'capDrop', 'capDrop')
-  setContainerFieldIfPresent(microserviceData, container, 'ports', 'ports')
+  setContainerFieldIfPresent(microserviceData, container, 'ports', 'ports', parsePorts)
   setContainerFieldIfPresent(microserviceData, container, 'volumes', 'volumeMappings')
   setContainerFieldIfPresent(microserviceData, container, 'extraHosts', 'extraHosts')
   setContainerFieldIfPresent(microserviceData, container, 'healthCheck', 'healthCheck')

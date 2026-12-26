@@ -77,6 +77,18 @@ describe('grep gates', () => {
     expect(grepSrc('runInTransaction', [], 'src/data/managers/')).to.equal('')
   })
 
+  it('has no Sequelize query with the transaction in a second argument, which Sequelize ignores', () => {
+    const dir = path.join(REPO_ROOT, 'src/data/managers')
+    const query = /\.(findAll|findOne|count|destroy)\(\{(?:(?!\n {4}\})[\s\S])*\n {4}\},\s*\{\s*transaction\b/
+    const hits = fs.readdirSync(dir).filter((file) =>
+      query.test(fs.readFileSync(path.join(dir, file), 'utf8')))
+    expect(hits).to.eql([])
+  })
+
+  it('passes the transaction to the reads of associated rows', () => {
+    expect(grepSrc('\\.get(Ports|Images|Router|Nats|Fogs|Microservices)()', [], 'src/services')).to.equal('')
+  })
+
   it('allows sequelize.transaction only in transaction-runner.js', () => {
     const hits = grepSrc('sequelize\\.transaction', ['--exclude=transaction-runner.js'])
     expect(hits).to.equal('')

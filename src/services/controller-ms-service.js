@@ -291,9 +291,9 @@ async function _updateControllerMicroservice (existing, registerData, fog, valid
     ? WorkloadSpec.validateMicroserviceAnnotations(registerData.annotations)
     : undefined
 
-  const imagesChanged = registerData.images &&
-    registerData.images.length > 0 &&
-    _imagesChanged(registerData.images, existingImages)
+  // The agent registers what it already runs, so it has nothing to recreate. Only a rebuild
+  // that was requested here and that the agent has not read yet stays.
+  const rebuild = !!existing.rebuild
 
   const microserviceUpdate = AppHelper.deleteUndefinedFields({
     isController: true,
@@ -301,20 +301,12 @@ async function _updateControllerMicroservice (existing, registerData, fog, valid
     registryId: registerData.registryId,
     config,
     annotations,
-    rebuild: false,
     ...WorkloadSpec.buildScalarColumns(registerData)
   })
 
-  if (imagesChanged) {
+  if (_imagesChanged(registerData.images, existingImages)) {
     await _updateImages(registerData.images, existing.uuid, transaction)
-    microserviceUpdate.rebuild = true
   }
-
-  microserviceUpdate.rebuild = microserviceUpdate.rebuild || WorkloadSpec.shouldRebuildForWorkloadChange(
-    existing,
-    registerData,
-    { config, annotations, imagesChanged }
-  )
 
   const updatedMicroservice = await MicroserviceManager.updateAndFind(
     { uuid: existing.uuid },
@@ -334,6 +326,9 @@ async function _updateControllerMicroservice (existing, registerData, fog, valid
     validatedExtraHosts: registerData.extraHosts ? validatedExtraHosts : undefined,
     transaction
   })
+
+  // Replacing the port mappings requests a rebuild
+  await MicroserviceManager.update({ uuid: existing.uuid }, { rebuild }, transaction)
 
   await MicroservicesService.updateChangeTracking(true, fog.uuid, transaction)
 
@@ -358,10 +353,6 @@ async function registerControllerMicroservice (registerData, fog, transaction) {
   _validateImageArch(registerData.name, fog, registerData.images)
   _validateVolumeMappingFields(registerData.volumeMappings)
   await _validateVolumeMappingsForFog(registerData.volumeMappings, fog.uuid, transaction)
-
-  if (registerData.ports) {
-    await MicroservicePortService.validatePortMappings({ ports: registerData.ports, iofogUuid: fog.uuid }, transaction)
-  }
 
   const validatedExtraHosts = registerData.extraHosts
     ? await WorkloadSpec.validateExtraHosts(registerData, fog.uuid, transaction)

@@ -137,7 +137,7 @@ Instruments are registered at startup in `src/helpers/db-metrics.js` (requires `
 ### Alert thresholds (summary)
 
 1. **`db.write_queue.depth` > 100 for 5 minutes** — background jobs or agent poll load saturating the sqlite serializer; check reconcile worker intervals and fog count.
-2. **`db.busy_retries` rate > 10/minute** — sqlite lock contention; verify WAL mode and consider mysql/postgres.
+2. **`db.busy_retries` rate > 10/minute** — lock contention. On sqlite, verify WAL mode and consider mysql/postgres. On mysql/postgres, many parallel updates touch the same rows.
 3. **`db.connection.invalidated` any increase** — connection pool error or mid-transaction kill; check DB connectivity and replica health.
 4. **`db.sqlite.fog_count_warning` any increase** — migrate to mysql/postgres for enterprise scale.
 
@@ -155,6 +155,12 @@ Should be rare — busy retry with exponential backoff and a single priority que
 2. Confirm WAL mode: `PRAGMA journal_mode` → `wal`
 3. Verify no long-running transaction (K8s and external I/O must run outside open transactions)
 4. **Migrate to mysql/postgres** if fog count > threshold
+
+### Deadlocks on mysql/postgres
+
+Parallel updates can wait for each other's rows. The database then ends one of the transactions (`deadlock detected`, `Deadlock found when trying to get lock`), and Controller runs it again from the start, with the same `dbBusyRetry*` settings. `db.busy_retries` counts these too. An error reaches the caller only when all attempts fail.
+
+Pass the transaction to Sequelize inside the options of the query, never as a second argument. Sequelize ignores a second argument, so the query takes another connection from the pool and does not see the changes of its transaction.
 
 ### Reconcile tasks not running
 

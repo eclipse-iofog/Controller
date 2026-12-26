@@ -1065,10 +1065,32 @@ describe('ioFog Service', () => {
 
     context('when upgrade is not allowed', () => {
       beforeEach(() => {
-        ioFogManager.findOne.resolves({ uuid, isReadyToUpgrade: false, isReadyToRollback: true })
+        ioFogManager.findOne.resolves({ uuid, version: '1.2.0-rc.3', isReadyToUpgrade: false, isReadyToRollback: true })
       })
 
-      it('rejects with ValidationError', () => expect($subject).to.be.rejectedWith(Errors.ValidationError))
+      it('rejects with ValidationError', () => expect($subject).to.be.rejectedWith(Errors.ValidationError, 'Latest is already installed'))
+
+      ;['1.1.5', 'v1.2.0'].forEach((semver) => {
+        context(`but the request names version ${semver}`, () => {
+          def('fogVersionData', () => ({ uuid, versionCommand: 'upgrade', semver }))
+
+          it('stores the version command', async () => {
+            await $subject
+            expect(ioFogVersionCommandManager.updateOrCreate).to.have.been.calledWith(
+              { iofogUuid: uuid },
+              { iofogUuid: uuid, versionCommand: 'upgrade', semver },
+              transaction
+            )
+          })
+        })
+      })
+
+      context('and the request names the installed version', () => {
+        def('fogVersionData', () => ({ uuid, versionCommand: 'upgrade', semver: 'v1.2.0-rc.3' }))
+
+        it('rejects with ValidationError', () =>
+          expect($subject).to.be.rejectedWith(Errors.ValidationError, 'Version v1.2.0-rc.3 is already installed'))
+      })
     })
   })
 

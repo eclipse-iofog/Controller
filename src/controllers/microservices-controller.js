@@ -57,7 +57,7 @@ const updateMicroserviceYAMLEndPoint = async function (req) {
 const updateSystemMicroserviceYAMLEndPoint = async function (req) {
   const microserviceUuid = req.params.uuid
   const fileContent = req.file.buffer.toString()
-  const microservice = await YAMLParserService.parseMicroserviceFile(fileContent)
+  const microservice = await YAMLParserService.parseMicroserviceFile(fileContent, { isSystem: true })
   await rvaluesVarSubstition(microservice, { self: microservice })
   return MicroservicesService.updateSystemMicroserviceEndPoint(microserviceUuid, microservice, false)
 }

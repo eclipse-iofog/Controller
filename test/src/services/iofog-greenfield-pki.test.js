@@ -327,21 +327,24 @@ describe('iofog greenfield PKI (central local CAs)', () => {
   })
 
   describe('_updateMicroserviceExtraHosts()', () => {
-    it('updates only rows whose value differs from the operator host', async () => {
+    it('updates only rows that hold another host of the agent', async () => {
       const unchanged = { value: 'spec.example', save: sinon.stub() }
+      const local = { value: 'iofog_ms-2', targetMicroserviceUuid: 'ms-2', save: sinon.stub() }
       const stale = {
         value: 'old.example',
         microserviceUuid: 'ms-1',
         save: sinon.stub().resolves()
       }
-      $sandbox.stub(MicroserviceExtraHostManager, 'findAll').resolves([unchanged, stale])
+      $sandbox.stub(MicroserviceExtraHostManager, 'findAll').resolves([unchanged, local, stale])
       $sandbox.stub(MicroserviceExtraHostManager, 'updateOriginMicroserviceChangeTracking').resolves()
 
       await ioFogService._updateMicroserviceExtraHosts('fog-1', 'spec.example', $transaction)
 
       expect(unchanged.save).to.not.have.been.called
+      expect(local.save).to.not.have.been.called
+      expect(local.value).to.equal('iofog_ms-2')
       expect(stale.value).to.equal('spec.example')
-      expect(stale.save).to.have.been.calledOnce
+      expect(stale.save).to.have.been.calledOnceWith({ transaction: $transaction })
       expect(MicroserviceExtraHostManager.updateOriginMicroserviceChangeTracking)
         .to.have.been.calledOnceWith(stale, $transaction)
     })

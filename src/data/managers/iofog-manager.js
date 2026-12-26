@@ -29,8 +29,7 @@ class FogManager extends BaseManager {
           as: 'architecture',
           attributes: ['id', 'name', 'image', 'description']
         }
-      ]
-    }, {
+      ],
       transaction
     })
   }
@@ -51,15 +50,15 @@ class FogManager extends BaseManager {
           as: 'architecture',
           attributes: ['id', 'name', 'image', 'description']
         }
-      ]
-    }, { transaction })
+      ],
+      transaction
+    })
   }
 
   async findAll (where, transaction) {
     return Fog.findAll({
       where,
-      order: [['name', 'ASC']]
-    }, {
+      order: [['name', 'ASC']],
       transaction
     })
   }

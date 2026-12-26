@@ -22,6 +22,11 @@ class ApplicationManager extends BaseManager {
     return Application
   }
 
+  /** Finds an application and makes other transactions that change it wait. SQLite runs one at a time anyway. */
+  async findOneForUpdate (where, transaction) {
+    return Application.findOne({ where, transaction, lock: true })
+  }
+
   async findApplicationMicroservices (where, transaction) {
     const application = await Application.findOne({
       include: [
@@ -32,8 +37,9 @@ class ApplicationManager extends BaseManager {
         }
       ],
       where,
-      attributes: ['id']
-    }, { transaction })
+      attributes: ['id'],
+      transaction
+    })
     if (!application) {
       return []
     }
@@ -43,25 +49,26 @@ class ApplicationManager extends BaseManager {
   async findAllWithAttributes (where, attributes, transaction) {
     return Application.findAll({
       where,
-      attributes
-    },
-    { transaction })
+      attributes,
+      transaction
+    })
   }
 
   async findOneWithAttributes (where, attributes, transaction) {
     return Application.findOne({
       where,
-      attributes
-    },
-    { transaction })
+      attributes,
+      transaction
+    })
   }
 
   async findOnePopulated (where, attributes, transaction) {
     const application = await Application.findOne({
       include: [microserviceInclude],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
     if (!application) {
       return null
     }
@@ -76,8 +83,9 @@ class ApplicationManager extends BaseManager {
     const applications = await Application.findAll({
       include: [microserviceInclude],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
     return applications.map(application => ({
       ...application.get({ plain: true }),
       microservices: (application.microservices || []).map(m => m.get({ plain: true }))

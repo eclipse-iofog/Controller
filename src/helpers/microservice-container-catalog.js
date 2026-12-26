@@ -1,8 +1,11 @@
 'use strict'
 
+const { isDeepStrictEqual } = require('util')
+
 const Errors = require('./errors')
 const ErrorMessages = require('./error-messages')
 const AppHelper = require('./app-helper')
+const { scalarChanged, numberChanged, listChanged } = require('./microservice-changes')
 const { serviceNameRegex } = require('../schemas/utils/utils')
 
 const SERVICE_NAME_RE = new RegExp(`^${serviceNameRegex}$`)
@@ -590,27 +593,48 @@ function serializeContainerColumns (spec) {
   return columns
 }
 
-function containerFieldsRequireRebuild (spec, existing) {
+function ulimitsChanged (next, current) {
+  const names = Object.keys(next)
+  return names.length !== Object.keys(current).length || names.some((name) => !current[name] ||
+    numberChanged(next[name].soft, current[name].soft) ||
+    numberChanged(next[name].hard, current[name].hard))
+}
+
+/**
+ * True when an update changes a container field, compared with the stored columns and child rows.
+ * A field that is not in the update is no change.
+ */
+function containerFieldsRequireRebuild (spec, existing, rows = {}) {
   if (!spec) {
     return false
   }
-  const scalarKeys = [
-    'runAsGroup', 'readOnlyRootFilesystem', 'workingDir', 'cpus',
-    'memoryReservation', 'memorySwap', 'shmSize'
-  ]
-  for (const key of scalarKeys) {
-    if (spec[key] !== undefined && spec[key] !== existing[key]) {
-      return true
-    }
-  }
-  if (spec.entrypoint !== undefined) {
+  if (['runAsGroup', 'readOnlyRootFilesystem', 'workingDir'].some((key) => scalarChanged(spec[key], existing[key]))) {
     return true
   }
-  if (resolveProcessArgv(spec) !== undefined) {
+  if (['cpus', 'memoryReservation', 'memorySwap', 'shmSize'].some((key) => numberChanged(spec[key], existing[key]))) {
     return true
   }
-  if (spec.sysctls !== undefined || spec.ulimits !== undefined ||
-      spec.devices !== undefined || spec.tmpfs !== undefined) {
+  if (spec.entrypoint !== undefined &&
+      listChanged(spec.entrypoint || [], tokensFromRows(rows.entrypoint, 'entrypoint'))) {
+    return true
+  }
+  const argv = resolveProcessArgv(spec)
+  if (argv !== undefined && listChanged(argv || [], tokensFromRows(rows.cmd, 'cmd'))) {
+    return true
+  }
+  if (spec.sysctls !== undefined &&
+      !isDeepStrictEqual(normalizeSysctls(spec.sysctls) || {}, parseJsonField(existing.sysctls) || {})) {
+    return true
+  }
+  if (spec.ulimits !== undefined && ulimitsChanged(spec.ulimits || {}, ulimitsFromRows(rows.ulimits))) {
+    return true
+  }
+  if (spec.devices !== undefined &&
+      !isDeepStrictEqual(devicesFromRows(spec.devices), devicesFromRows(rows.devices))) {
+    return true
+  }
+  if (spec.tmpfs !== undefined &&
+      !isDeepStrictEqual(tmpfsFromRows(spec.tmpfs), tmpfsFromRows(rows.tmpfs))) {
     return true
   }
   if (spec.models !== undefined && catalogRequiresRebuild(existing.models, normalizeCatalog(spec.models))) {
@@ -767,6 +791,7 @@ module.exports = {
   normalizeSysctls,
   normalizeSupplementalGroups,
   supplementalGroupsRequireRebuild,
+  sortRowsById,
   tokensFromRows,
   devicesFromRows,
   tmpfsFromRows,

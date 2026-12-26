@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize')
 const config = require('../../config')
 const DatabaseProvider = require('./database-provider')
+const { markDeadlocks } = require('../../helpers/db-busy-retry')
 const logger = require('../../logger')
 const mysql = require('mysql2/promise')
 
@@ -68,6 +69,7 @@ class MySqlDatabaseProvider extends DatabaseProvider {
     }
 
     this.sequelize = new Sequelize(sequelizeConfig)
+    markDeadlocks(this.sequelize)
     this.connectionOptions = connectionOptions
   }
 

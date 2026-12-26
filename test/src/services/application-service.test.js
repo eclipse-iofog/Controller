@@ -184,6 +184,7 @@ describe('Application Service', () => {
         }
         return Promise.resolve(null)
       })
+      $sandbox.stub(ApplicationManager, 'findOneForUpdate').callsFake((...args) => ApplicationManager.findOne(...args))
       $sandbox.stub(AppHelper, 'deleteUndefinedFields').callsFake((value) => value)
       $sandbox.stub(ApplicationManager, 'update').resolves()
     })
@@ -218,8 +219,25 @@ describe('Application Service', () => {
         })
         $sandbox.stub(MicroserviceService, 'createMicroserviceEndPoint').resolves({ uuid: 'new-uuid', name: 'new-msvc' })
         $sandbox.stub(MicroserviceService, 'deleteMicroserviceWithRoutesAndPortMappings').resolves()
-        $sandbox.stub(MicroserviceService, 'updateChangeTracking').resolves()
         $sandbox.stub(ChangeTrackingService, 'update').resolves()
+      })
+
+      it('tells every agent once before it returns', async () => {
+        updateData.isActivated = oldApplication.isActivated
+        const told = []
+        ChangeTrackingService.update.callsFake(async (fogUuid) => {
+          await new Promise((resolve) => setImmediate(resolve))
+          told.push(fogUuid)
+        })
+        MicroserviceService.updateMicroserviceEndPoint.resolves({
+          microserviceIofogUuid: 'fog-1',
+          updatedMicroserviceIofogUuid: 'fog-3'
+        })
+        await $subject
+        expect(told).to.have.members(['fog-1', 'fog-2', 'fog-3'])
+        expect(ChangeTrackingService.update).to.have.always.been.calledWith(
+          sinon.match.string, ChangeTrackingService.events.microserviceFull, transaction
+        )
       })
 
       it('updates, creates, and deletes microservices as needed', async () => {
@@ -252,6 +270,7 @@ describe('Application Service', () => {
     beforeEach(() => {
       $sandbox.stub(Validator, 'validate').resolves(true)
       $sandbox.stub(ApplicationManager, 'findOne').resolves(oldApplication)
+      $sandbox.stub(ApplicationManager, 'findOneForUpdate').callsFake((...args) => ApplicationManager.findOne(...args))
       $sandbox.stub(AppHelper, 'deleteUndefinedFields').callsFake((value) => value)
       $sandbox.stub(ApplicationManager, 'update').resolves()
     })

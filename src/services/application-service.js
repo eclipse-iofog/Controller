@@ -23,6 +23,12 @@ function _scheduleApplicationNatsOrchestration (applicationId, reason) {
   schedulePostCommitBackground(`app-nats-orchestration-${applicationId}`, async (transaction) => {
     try {
       logger.info(`Starting background app NATS orchestration for app ${applicationId}: ${reason}`)
+      const application = await ApplicationManager.findOneForUpdate({ id: applicationId }, transaction)
+      const accessWanted = reason !== 'nats-access-disabled'
+      if (application && reason !== 'nats-rule-changed' && Boolean(application.natsAccess) !== accessWanted) {
+        logger.info(`Skipped background app NATS orchestration for app ${applicationId}: a later update changed its NATS access`)
+        return
+      }
       const suppressOutbox = { triggerReconcile: false }
       if (reason === 'nats-access-disabled') {
         await MicroserviceService.reconcileNatsForApplication(applicationId, transaction)
@@ -149,7 +155,7 @@ const deleteSystemApplicationEndPoint = async function (conditions, isCLI, trans
 const patchApplicationEndPoint = async function (applicationData, conditions, isCLI, transaction) {
   await Validator.validate(applicationData, Validator.schemas.applicationPatch)
 
-  const oldApplication = await ApplicationManager.findOne({ ...conditions }, transaction)
+  const oldApplication = await ApplicationManager.findOneForUpdate({ ...conditions }, transaction)
 
   if (!oldApplication) {
     throw new Errors.NotFoundError(ErrorMessages.INVALID_APPLICATION_ID)
@@ -202,6 +208,9 @@ const patchApplicationEndPoint = async function (applicationData, conditions, is
 
 // Updates the state (microservices, routes, etc.)
 const updateApplicationEndPoint = async function (applicationData, name, isCLI, transaction) {
+  // The first read of the transaction: on mysql, all later reads show the data as it is now
+  const oldApplication = await ApplicationManager.findOneForUpdate({ name }, transaction)
+
   // if template is provided, use template data
   if (applicationData.template && applicationData.template.name) {
     applicationData = {
@@ -221,8 +230,6 @@ const updateApplicationEndPoint = async function (applicationData, name, isCLI, 
   }
 
   await Validator.validate(applicationData, Validator.schemas.applicationUpdate)
-
-  const oldApplication = await ApplicationManager.findOne({ name }, transaction)
 
   if (!oldApplication) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_APPLICATION_ID, name))
@@ -308,44 +315,27 @@ const _updateMicroservices = async function (application, microservices, isCLI, 
   if (!oldMicroservices) {
     throw new Errors.NotFoundError(AppHelper.formatMessage(ErrorMessages.INVALID_APPLICATION_ID, application))
   }
-  const iofogUuids = []
-  const oldMsvcsIofogUuids = []
-  const updatedMsvcsUuid = []
+  const changedFogUuids = new Set()
   for (const oldMsvc of oldMicroservices) {
     const removed = remove(updatedMicroservices, (n) => oldMsvc.name === n.name)
     if (!removed.length) {
       await MicroserviceService.deleteMicroserviceWithRoutesAndPortMappings(oldMsvc, transaction)
-      iofogUuids.push(oldMsvc.iofogUuid)
+      changedFogUuids.add(oldMsvc.iofogUuid)
     } else {
       const updatedMsvc = removed[0]
       const updatedMicroservices = await MicroserviceService.updateMicroserviceEndPoint(oldMsvc.uuid, updatedMsvc, isCLI, transaction, false)
-      oldMsvcsIofogUuids.push(updatedMicroservices.microserviceIofogUuid)
-      updatedMsvcsUuid.push(updatedMicroservices.updatedMicroserviceIofogUuid)
+      changedFogUuids.add(updatedMicroservices.microserviceIofogUuid)
+      changedFogUuids.add(updatedMicroservices.updatedMicroserviceIofogUuid)
     }
   }
   // Create missing microservices
   for (const microservice of updatedMicroservices) {
     await MicroserviceService.createMicroserviceEndPoint(microservice, isCLI, transaction)
   }
-  iofogUuids
-    .filter(onlyUnique)
-    .filter((val) => val !== null)
-  for (const iofogUuid of iofogUuids) {
-    await ChangeTrackingService.update(iofogUuid, ChangeTrackingService.events.microserviceFull, transaction)
+  // Part of the transaction: without these rows the agents don't fetch the change
+  for (const fogUuid of [...changedFogUuids].filter(Boolean)) {
+    await ChangeTrackingService.update(fogUuid, ChangeTrackingService.events.microserviceFull, transaction)
   }
-  oldMsvcsIofogUuids
-    .filter(onlyUnique)
-    .filter((val) => val !== null)
-    .forEach(async (iofogUuid) => {
-      await MicroserviceService.updateChangeTracking(true, iofogUuid, transaction)
-    })
-
-  updatedMsvcsUuid
-    .filter(onlyUnique)
-    .filter((val) => val !== null)
-    .forEach(async (iofogUuid) => {
-      await MicroserviceService.updateChangeTracking(true, iofogUuid, transaction)
-    })
 }
 
 const getUserApplicationsEndPoint = async function (isCLI, transaction) {

@@ -16,8 +16,9 @@ class HTTPBasedResourceInterfacesManager extends BaseManager {
           as: 'endpoints'
         }
       ],
-      where: whereObj
-    }, { transaction })
+      where: whereObj,
+      transaction
+    })
   }
 
   async findAllWithEndpoints (whereObj, transaction) {
@@ -28,8 +29,9 @@ class HTTPBasedResourceInterfacesManager extends BaseManager {
           as: 'endpoints'
         }
       ],
-      where: whereObj
-    }, { transaction })
+      where: whereObj,
+      transaction
+    })
   }
 }
 

@@ -1,5 +1,8 @@
 const crypto = require('crypto')
 
+// Length of ReconcileOutbox.idempotency_key, which MySQL and PostgreSQL enforce
+const MAX_KEY_LENGTH = 255
+
 function stableHash (value) {
   return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16)
 }
@@ -69,7 +72,7 @@ function buildNatsPeerRemovalIdempotencyKey (payload = {}) {
   return `npr:${payload.serverName}`
 }
 
-function buildIdempotencyKey (kind, payload = {}) {
+function _buildKey (kind, payload) {
   switch (kind) {
     case 'fog_platform':
       return buildFogPlatformIdempotencyKey(payload)
@@ -84,6 +87,16 @@ function buildIdempotencyKey (kind, payload = {}) {
     default:
       throw new Error(`Unknown reconcile outbox kind: ${kind}`)
   }
+}
+
+/** The key of an outbox row. A key that is too long, for example with many agents, ends with its hash. */
+function buildIdempotencyKey (kind, payload = {}) {
+  const key = _buildKey(kind, payload)
+  if (key.length <= MAX_KEY_LENGTH) {
+    return key
+  }
+  const hash = crypto.createHash('sha256').update(key).digest('hex')
+  return `${key.slice(0, MAX_KEY_LENGTH - hash.length - 1)}:${hash}`
 }
 
 module.exports = {
