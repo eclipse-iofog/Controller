@@ -1,6 +1,5 @@
 const config = require('../config')
 // const Sequelize = require('sequelize')
-const moment = require('moment')
 // const Op = Sequelize.Op
 const logger = require('../logger')
 
@@ -251,15 +250,13 @@ const updateAgentGpsEndPoint = async function (updateData, fog, transaction) {
 }
 
 const getAgentConfigChanges = async function (ioFog, transaction) {
-  const changeTrackings = await ChangeTrackingService.getByIoFogUuid(ioFog.uuid, transaction)
-  const res = { ...CHANGE_TRACKING_DEFAULT }
-  res.lastUpdated = moment().toISOString()
+  const { changes, lastUpdated } = await ChangeTrackingService.readForAgent(ioFog.uuid, transaction)
+  const res = { ...CHANGE_TRACKING_DEFAULT, lastUpdated }
 
-  for (const changeTracking of changeTrackings) {
+  for (const changeTracking of changes) {
     for (const key of CHANGE_TRACKING_KEYS) {
       res[key] = !!res[key] || !!changeTracking[key]
     }
-    res.lastUpdated = changeTracking.lastUpdated
   }
   return res
 }
@@ -838,10 +835,10 @@ const getAgentLinkedVolumeMounts = async function (fog, transaction) {
     'configMapName',
     'secretName'
   ]
-  const resources = await fog.getVolumeMounts({ attributes: resourceAttributes })
+  const resources = await fog.getVolumeMounts({ attributes: resourceAttributes, transaction })
   for (const resource of resources) {
     const resourceObject = resource.toJSON()
-    let data = {}
+    let data = null
     let type = null
 
     if (resourceObject.configMapName) {
@@ -871,6 +868,13 @@ const getAgentLinkedVolumeMounts = async function (fog, transaction) {
           }, {})
         }
       }
+    }
+
+    // The agent keeps what it gets until the version changes, so an empty volume would stay empty.
+    // The secret or config map is missing when it is deleted during this request.
+    if (!data) {
+      logger.warn(`Volume mount ${resourceObject.name} is not sent to agent ${fog.uuid}: its ${type || 'source'} does not exist`)
+      continue
     }
 
     // Create final response object without configMapName and secretName

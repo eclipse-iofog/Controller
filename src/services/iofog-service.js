@@ -892,7 +892,7 @@ async function _getFogVolumeMounts (fog, transaction) {
     'configMapName',
     'secretName'
   ]
-  const volumeMounts = await fog.getVolumeMounts({ attributes: volumeMountAttributes })
+  const volumeMounts = await fog.getVolumeMounts({ attributes: volumeMountAttributes, transaction })
   return volumeMounts.map(vm => {
     return {
       name: vm.name,
