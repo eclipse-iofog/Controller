@@ -60,6 +60,7 @@
     "test:integration:first-fog": "RUN_INTEGRATION=1 node scripts/run-test.js test test/src/integration/first-fog-reconcile-sqlite.test.js",
     "test:integration:fleet-models": "RUN_INTEGRATION=1 node scripts/run-test.js test test/src/integration/fleet-models-runtime-sqlite.test.js",
     "test:integration:microservice-rebuild": "RUN_INTEGRATION=1 node scripts/run-test.js test test/src/integration/microservice-rebuild-sqlite.test.js",
+    "test:integration:controller-register": "RUN_INTEGRATION=1 node scripts/run-test.js test test/src/integration/controller-register-sqlite.test.js",
     "test:ws-load": "node test/load/ws-pairing-load.js",
     "test:load:tx": "node test/load/transaction-safety-load.js --fogs 200 --soak-minutes 5",
     "precli-tests": "npm run lint",
