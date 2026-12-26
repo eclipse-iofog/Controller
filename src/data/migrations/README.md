@@ -15,15 +15,19 @@ install picks it up after the baseline.
 |---------|-----------|--------|
 | 3.9.4 (fresh) | `db_migration_*_baseline_v3.9.4.sql` | `db_seeder_*_baseline_v3.9.4.sql` |
 | 3.9.7 | `db_migration_*_v3.9.7.sql` | none |
+| 3.9.7.1 | `db_migration_*_v3.9.7.1.sql` | none |
 
 ## Upgrade from 3.8.0
 
-Existing 3.8.0 databases apply **incremental** 3.9.0 migrate-then-seed, then **3.9.3**, then **3.9.4**, then **3.9.7**.
-Do **not** edit a version file once it is in a release (`db_*_v3.8.0.sql` through `db_*_v3.9.4.sql` today). The incremental 3.9.0
+Existing 3.8.0 databases apply **incremental** 3.9.0 migrate-then-seed, then **3.9.3**, then **3.9.4**, then **3.9.7**, then **3.9.7.1**.
+Do **not** edit a version file once it is in a release or a release candidate (`db_*_v3.8.0.sql` through `db_*_v3.9.7.sql` today). The incremental 3.9.0
 migration drops architecture HAL/BLE foreign keys before deleting HAL/RESTBlue catalog rows.
 The 3.9.3 step adds nullable `supplemental_groups` on `Microservices` only.
 The 3.9.4 step adds `image_pull_status` on `MicroserviceStatuses`.
 The 3.9.7 step adds the `NatsAccountDeleteClaims` table (signed NATS account delete claims).
+The 3.9.7.1 step changes `ConfigMaps.data`, `Secrets.data`, `NatsAccounts.jwt` and `Microservices.config` to `LONGTEXT` on MySQL
+and MariaDB, where `TEXT` holds at most 65,535 bytes. It changes nothing on SQLite and PostgreSQL. It is a version of its own
+because v3.9.7-rc.1 databases already have 3.9.7.
 
 A version without a seeder file has no seed data. The runner records its seeder version anyway.
 
@@ -37,6 +41,7 @@ Never apply baseline 3.9.4 and the 3.8 chain on the same database.
 | 3.9.3 (upgrade) | `db_migration_*_v3.9.3.sql` | `db_seeder_*_v3.9.3.sql` |
 | 3.9.4 (upgrade) | `db_migration_*_v3.9.4.sql` | `db_seeder_*_v3.9.4.sql` |
 | 3.9.7 | `db_migration_*_v3.9.7.sql` | none |
+| 3.9.7.1 | `db_migration_*_v3.9.7.1.sql` | none |
 
 Greenfield only vs pre-3.8: wipe the data directory or database before upgrading from pre-3.8 builds.
 There is no v3.7→v3.8 incremental migrator.
