@@ -9,6 +9,7 @@ const {
   CONFIG_DEFAULT_BASE_MS,
   CONFIG_DEFAULT_MAX_RETRIES,
   getRetryDefaults,
+  isDeadlockError,
   isSqliteBusyError,
   withDbBusyRetry
 } = require('../../../src/helpers/db-busy-retry')
@@ -45,6 +46,22 @@ describe('db-busy-retry', () => {
 
     expect(result).to.equal('ok')
     expect(attempts).to.equal(3)
+  })
+
+  it('retries when the database ended the transaction because of a deadlock', async () => {
+    const deadlocks = [{ code: '40P01' }, { code: 'ER_LOCK_DEADLOCK', errno: 1213 }]
+    let attempts = 0
+    const result = await withDbBusyRetry(async () => {
+      const parent = deadlocks[attempts++]
+      if (parent) {
+        throw Object.assign(new Error('deadlock'), { parent })
+      }
+      return 'ok'
+    })
+
+    expect(result).to.equal('ok')
+    expect(attempts).to.equal(3)
+    expect(isDeadlockError(new Error('deadlock detected'))).to.equal(false)
   })
 
   it('rethrows non-busy errors immediately', async () => {

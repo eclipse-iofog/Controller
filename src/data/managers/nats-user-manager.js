@@ -10,8 +10,9 @@ class NatsUserManager extends BaseManager {
   findByMicroserviceUuid (microserviceUuid, transaction) {
     return NatsUser.findOne({
       where: { microserviceUuid },
-      include: [{ model: models.NatsAccount, as: 'account' }]
-    }, { transaction })
+      include: [{ model: models.NatsAccount, as: 'account' }],
+      transaction
+    })
   }
 
   findAllWithAccountAndApplication (transaction) {
@@ -22,8 +23,9 @@ class NatsUserManager extends BaseManager {
           as: 'account',
           include: [{ model: models.Application, as: 'application' }]
         }
-      ]
-    }, { transaction })
+      ],
+      transaction
+    })
   }
 }
 

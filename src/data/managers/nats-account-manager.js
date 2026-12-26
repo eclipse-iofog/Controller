@@ -10,8 +10,9 @@ class NatsAccountManager extends BaseManager {
   findByApplicationId (applicationId, transaction) {
     return NatsAccount.findOne({
       where: { applicationId },
-      include: [{ model: models.Application, as: 'application' }]
-    }, { transaction })
+      include: [{ model: models.Application, as: 'application' }],
+      transaction
+    })
   }
 }
 

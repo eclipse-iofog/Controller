@@ -1,3 +1,4 @@
+const isEqual = require('lodash/isEqual')
 const BaseManager = require('./base-manager')
 const models = require('../models')
 const RbacServiceAccount = models.RbacServiceAccount
@@ -85,6 +86,11 @@ class RbacServiceAccountManager extends BaseManager {
       if (existing) {
         const updateData = { roleRef: saData.roleRef, name: saData.name || existing.name }
         if (role) updateData.roleId = role.id
+        const changed = Object.keys(updateData).some((key) => !isEqual(existing[key], updateData[key]))
+        // The version is one row for all updates: a change locks it until the end of the transaction
+        if (!changed) {
+          return existing
+        }
         await this.update({ id: existing.id }, updateData, transaction)
         await RbacCacheVersionManager.incrementVersion(transaction)
         return this.findOne({ id: existing.id }, transaction)

@@ -190,8 +190,9 @@ class MicroserviceManager extends BaseManager {
         }
       ],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
   }
 
   findAllActiveApplicationMicroservices (iofogUuid, transaction) {
@@ -311,8 +312,9 @@ class MicroserviceManager extends BaseManager {
             }
           ]
 
-      }
-    }, { transaction })
+      },
+      transaction
+    })
   }
 
   findOneWithDependencies (where, attributes, transaction) {
@@ -408,8 +410,9 @@ class MicroserviceManager extends BaseManager {
         }
       ],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
   }
 
   findOneWithStatusAndCategory (where, transaction) {
@@ -426,8 +429,9 @@ class MicroserviceManager extends BaseManager {
           attributes: ['category']
         }
       ],
-      where
-    }, { transaction })
+      where,
+      transaction
+    })
   }
 
   async findAllWithStatuses (where, transaction) {
@@ -444,8 +448,9 @@ class MicroserviceManager extends BaseManager {
           required: false
         }
       ],
-      where
-    }, { transaction })
+      where,
+      transaction
+    })
   }
 
   async findDistinctFogUuids (where, transaction) {
@@ -473,8 +478,9 @@ class MicroserviceManager extends BaseManager {
         }
       ],
       where,
-      attributes: ['uuid']
-    }, { transaction })
+      attributes: ['uuid'],
+      transaction
+    })
   }
 
   findSystemMicroserviceOnGet (where, transaction) {
@@ -491,8 +497,9 @@ class MicroserviceManager extends BaseManager {
         }
       ],
       where,
-      attributes: ['uuid']
-    }, { transaction })
+      attributes: ['uuid'],
+      transaction
+    })
   }
 
   async findOneExcludeFields (where, transaction) {
@@ -507,8 +514,9 @@ class MicroserviceManager extends BaseManager {
       where,
       attributes: {
         exclude: microserviceExcludedFields
-      }
-    }, { transaction })
+      },
+      transaction
+    })
   }
 
   async findAllExcludeFields (where, transaction) {
@@ -530,8 +538,9 @@ class MicroserviceManager extends BaseManager {
       order: [['name', 'ASC']],
       attributes: {
         exclude: microserviceExcludedFields
-      }
-    }, { transaction })
+      },
+      transaction
+    })
   }
 
   async findAllSystemExcludeFields (where, transaction) {
@@ -553,8 +562,9 @@ class MicroserviceManager extends BaseManager {
       order: [['name', 'ASC']],
       attributes: {
         exclude: microserviceExcludedFields
-      }
-    }, { transaction })
+      },
+      transaction
+    })
   }
 
   findOneWithCategory (where, transaction) {
@@ -567,8 +577,9 @@ class MicroserviceManager extends BaseManager {
           attributes: ['category']
         }
       ],
-      where
-    }, { transaction })
+      where,
+      transaction
+    })
   }
 }
 

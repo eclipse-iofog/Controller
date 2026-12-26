@@ -172,8 +172,8 @@ describe('NATS account delete claims', () => {
     const sysKp = createAccount()
 
     beforeEach(() => {
-      $sandbox.stub(NatsAccountRuleManager, 'updateOrCreate').resolves()
-      $sandbox.stub(NatsUserRuleManager, 'updateOrCreate').resolves()
+      $sandbox.stub(NatsAccountRuleManager, 'createOrUpdateIfChanged').resolves()
+      $sandbox.stub(NatsUserRuleManager, 'createOrUpdateIfChanged').resolves()
       $sandbox.stub(NatsAccountManager, 'findOne').callsFake(async (query) => {
         if (query.isSystem) {
           return { id: 1, isSystem: true, publicKey: sysKp.getPublicKey(), jwt: 'sys.jwt' }

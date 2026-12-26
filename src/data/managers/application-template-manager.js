@@ -17,8 +17,9 @@ class ApplicationTemplateManager extends BaseManager {
         }
       ],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
     return applicationTemplate
   }
 
@@ -32,8 +33,9 @@ class ApplicationTemplateManager extends BaseManager {
         }
       ],
       where,
-      attributes
-    }, { transaction })
+      attributes,
+      transaction
+    })
     return applicationTemplates
   }
 }

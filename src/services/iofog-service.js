@@ -75,8 +75,8 @@ async function checkKubernetesEnvironment () {
 }
 
 async function _deriveRuntimePlatformModes (fog, transaction) {
-  const router = await fog.getRouter()
-  const nats = await fog.getNats()
+  const router = await fog.getRouter({ transaction })
+  const nats = await fog.getNats({ transaction })
   return {
     routerMode: router ? (router.isEdge ? 'edge' : 'interior') : undefined,
     natsMode: nats ? (nats.isLeaf ? 'leaf' : 'server') : undefined
@@ -360,6 +360,8 @@ async function _validateSubmittedLeafUpstreams (natsMode, isSystem, upstreamNats
 }
 
 async function createFogEndPoint (fogData, isCLI, transaction) {
+  // A copy: a transaction that is tried again starts from the original request
+  fogData = { ...fogData }
   await Validator.validate(fogData, Validator.schemas.iofogCreate)
   const isKubernetes = await checkKubernetesEnvironment()
   if (isKubernetes && fogData.isSystem) {
@@ -794,7 +796,7 @@ function _formatPlatformStatus (status, generation) {
 
 async function _getFogRouterConfig (fog, parsedSpec, transaction) {
   const defaultRouter = await RouterManager.findOne({ isDefault: true }, transaction)
-  const router = await fog.getRouter()
+  const router = await fog.getRouter({ transaction })
 
   if (router) {
     const routerConfig = {
@@ -841,7 +843,7 @@ async function _getFogRouterConfig (fog, parsedSpec, transaction) {
 
 async function _getFogNatsConfig (fog, parsedSpec, transaction) {
   const defaultHub = await NatsInstanceManager.findOne({ isHub: true }, transaction)
-  const nats = await fog.getNats()
+  const nats = await fog.getNats({ transaction })
 
   if (nats) {
     const natsConfig = {

@@ -15,8 +15,9 @@ class EdgeResourcesManager extends BaseManager {
           as: 'orchestrationTags'
         }
       ],
-      where: whereObj
-    }, { transaction })
+      where: whereObj,
+      transaction
+    })
   }
 
   findOneWithOrchestrationTags (whereObj, transaction) {
@@ -27,8 +28,9 @@ class EdgeResourcesManager extends BaseManager {
           as: 'orchestrationTags'
         }
       ],
-      where: whereObj
-    }, { transaction })
+      where: whereObj,
+      transaction
+    })
   }
 }
 
