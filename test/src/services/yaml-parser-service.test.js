@@ -110,6 +110,32 @@ spec:
       expect(result.name).to.eql('ms-a')
     })
 
+    const portYaml = (protocol, schedule = '') => `
+kind: Microservice
+metadata:
+  name: app-a/ms-a
+spec:${schedule}
+  container:
+    ports:
+      - internal: 80
+        external: 8080${protocol}
+`
+
+    it('parses an empty port protocol like a missing one', async () => {
+      const expected = [{ internal: 80, external: 8080 }]
+      expect((await YamlParserService.parseMicroserviceFile(portYaml(''))).ports).to.eql(expected)
+      expect((await YamlParserService.parseMicroserviceFile(portYaml('\n        protocol: ""'))).ports).to.eql(expected)
+      expect((await YamlParserService.parseMicroserviceFile(portYaml('\n        protocol: udp'))).ports)
+        .to.eql([{ internal: 80, external: 8080, protocol: 'udp' }])
+    })
+
+    it('uses the default schedule for 0, except for a system microservice', async () => {
+      const yaml = portYaml('', '\n  schedule: 0')
+      expect((await YamlParserService.parseMicroserviceFile(yaml)).schedule).to.equal(50)
+      expect((await YamlParserService.parseMicroserviceFile(portYaml(''))).schedule).to.equal(50)
+      expect((await YamlParserService.parseMicroserviceFile(yaml, { isSystem: true })).schedule).to.equal(0)
+    })
+
     it('parses a missing serviceAccount as an empty one', async () => {
       const result = await YamlParserService.parseMicroserviceFile(`
 kind: Microservice
