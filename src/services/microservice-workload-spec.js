@@ -471,48 +471,6 @@ async function updateWorkloadRelations (microserviceUuid, spec, { validatedExtra
   }
 }
 
-function shouldRebuildForWorkloadChange (existing, spec, { config, annotations, imagesChanged }) {
-  return !!(
-    imagesChanged ||
-    existing.schedule !== 0 ||
-    (spec.hostNetworkMode !== undefined && existing.hostNetworkMode !== spec.hostNetworkMode) ||
-    (spec.isPrivileged !== undefined && existing.isPrivileged !== spec.isPrivileged) ||
-    (spec.logSize !== undefined && existing.logSize !== spec.logSize * 1) ||
-    (spec.runtime !== undefined && existing.runtime !== spec.runtime) ||
-    (spec.pidMode !== undefined && existing.pidMode !== spec.pidMode) ||
-    (spec.ipcMode !== undefined && existing.ipcMode !== spec.ipcMode) ||
-    (spec.runAsUser !== undefined && existing.runAsUser !== spec.runAsUser) ||
-    (spec.platform !== undefined && existing.platform !== spec.platform) ||
-    (spec.cpuSetCpus !== undefined && existing.cpuSetCpus !== spec.cpuSetCpus) ||
-    (spec.memoryLimit !== undefined && existing.memoryLimit !== spec.memoryLimit) ||
-    (config !== undefined && existing.config !== config) ||
-    (annotations !== undefined && existing.annotations !== annotations) ||
-    spec.env ||
-    spec.volumeMappings ||
-    spec.ports ||
-    spec.extraHosts ||
-    spec.cmd ||
-    spec.commands ||
-    spec.entrypoint ||
-    spec.cdiDevices ||
-    spec.capAdd ||
-    spec.capDrop ||
-    spec.healthCheck ||
-    spec.runAsGroup ||
-    spec.readOnlyRootFilesystem ||
-    spec.workingDir ||
-    spec.cpus ||
-    spec.memoryReservation ||
-    spec.memorySwap ||
-    spec.shmSize ||
-    spec.sysctls ||
-    spec.ulimits ||
-    spec.devices ||
-    spec.tmpfs ||
-    CatalogContainer.supplementalGroupsRequireRebuild(spec, existing)
-  )
-}
-
 module.exports = {
   validateMicroserviceConfig,
   validateMicroserviceAnnotations,
@@ -522,6 +480,5 @@ module.exports = {
   validateExtraHosts,
   buildEnvRecord,
   createWorkloadRelations,
-  updateWorkloadRelations,
-  shouldRebuildForWorkloadChange
+  updateWorkloadRelations
 }

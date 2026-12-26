@@ -14,44 +14,6 @@ describe('Microservice Workload Spec', () => {
 
   afterEach(() => $sandbox.restore())
 
-  describe('.shouldRebuildForWorkloadChange()', () => {
-    const existing = {
-      schedule: 0,
-      hostNetworkMode: false,
-      isPrivileged: false,
-      logSize: 2048,
-      runtime: 'io.containerd.runc.v2',
-      config: '{}',
-      annotations: '{}'
-    }
-
-    it('returns true when capAdd is present in update', () => {
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(existing, { capAdd: ['NET_ADMIN'] }, {})).to.equal(true)
-    })
-
-    it('returns true when isPrivileged changes', () => {
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(existing, { isPrivileged: true }, {})).to.equal(true)
-    })
-
-    it('returns false when no workload fields are present', () => {
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(existing, {}, {})).to.equal(false)
-    })
-
-    it('rebuilds a host group list change and ignores order and omission', () => {
-      const withGroups = { ...existing, supplementalGroups: '[44,993]' }
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(withGroups, {
-        supplementalGroups: [44]
-      }, {})).to.equal(true)
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(withGroups, {
-        supplementalGroups: [993, 44]
-      }, {})).to.equal(false)
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(withGroups, {
-        supplementalGroups: []
-      }, {})).to.equal(true)
-      expect(WorkloadSpec.shouldRebuildForWorkloadChange(withGroups, {}, {})).to.equal(false)
-    })
-  })
-
   describe('controller register host group ids', () => {
     it('stores a sorted list on create and update', () => {
       expect(WorkloadSpec.buildCreateScalarColumns({

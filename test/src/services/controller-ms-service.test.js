@@ -82,6 +82,7 @@ describe('Controller MS Service', () => {
       })
       $sandbox.stub(MicroserviceManager, 'delete').resolves()
       $sandbox.stub(MicroserviceManager, 'create').resolves({ uuid: msUuid, name: 'controller' })
+      $sandbox.stub(MicroserviceManager, 'update').resolves()
       $sandbox.stub(MicroserviceManager, 'updateAndFind').resolves({ uuid: msUuid, name: 'controller' })
       $sandbox.stub(CatalogItemImageManager, 'bulkCreate').resolves()
       $sandbox.stub(CatalogItemImageManager, 'findAll').resolves([])
@@ -279,22 +280,18 @@ describe('Controller MS Service', () => {
         )
       })
 
-      it('rebuilds when existing schedule is not 0', async () => {
-        MicroserviceManager.findOne.callsFake((where) => {
-          if (where.uuid === msUuid) {
-            return Promise.resolve({
-              ...existing,
-              schedule: 3
-            })
-          }
-          return Promise.resolve(null)
+      ;[false, true].forEach((rebuild) => {
+        it(`leaves a ${rebuild ? 'requested' : 'missing'} rebuild as it is, although ports and image change`, async () => {
+          MicroserviceManager.findOne.callsFake((where) => Promise.resolve(
+            where.uuid === msUuid ? { ...existing, schedule: 3, rebuild } : null
+          ))
+          await $subject
+          expect(MicroserviceManager.updateAndFind.firstCall.args[1]).to.not.have.property('rebuild')
+          expect(MicroserviceManager.update).to.have.been.calledOnceWithExactly(
+            { uuid: msUuid }, { rebuild }, transaction
+          )
+          expect(MicroserviceManager.update).to.have.been.calledAfter(MicroservicePortService.createPortMapping)
         })
-        await $subject
-        expect(MicroserviceManager.updateAndFind).to.have.been.calledWith(
-          { uuid: msUuid },
-          sinon.match({ schedule: 0, rebuild: true }),
-          transaction
-        )
       })
 
       it('uses microserviceCommon change tracking on update', async () => {
@@ -311,6 +308,15 @@ describe('Controller MS Service', () => {
           { ports: registerData.ports, iofogUuid: fogUuid },
           transaction
         )
+      })
+
+      it('accepts the ports that it already has', async () => {
+        MicroservicePortService.validatePortMappings.callsFake(async () => {
+          if (!MicroservicePortService.deletePortMappings.called) {
+            throw new Errors.ValidationError("Port '8080' is not available")
+          }
+        })
+        await expect($subject).to.eventually.deep.equal({ uuid: msUuid })
       })
 
       context('when container workload fields are sent on update', () => {
