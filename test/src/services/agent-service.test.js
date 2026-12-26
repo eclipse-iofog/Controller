@@ -568,17 +568,25 @@ describe('Agent Service', () => {
 
     def('subject', () => $subject.getAgentConfigChanges($fog, transaction))
 
-    def('getByFogIdResponse', () => [])
+    def('getByFogIdResponse', () => ({ changes: [], lastUpdated: 'now' }))
     def('updateIfChangedResponse', () => Promise.resolve())
 
     beforeEach(() => {
-      $sandbox.stub(ChangeTrackingService, 'getByIoFogUuid').returns($getByFogIdResponse)
+      $sandbox.stub(ChangeTrackingService, 'readForAgent').returns($getByFogIdResponse)
       $sandbox.stub(ChangeTrackingService, 'updateIfChanged').returns($updateIfChangedResponse)
     })
 
-    it('calls ChangeTrackingService#getByIoFogUuid() with correct args', async () => {
+    it('calls ChangeTrackingService#readForAgent() with correct args', async () => {
       await $subject
-      expect(ChangeTrackingService.getByIoFogUuid).to.have.been.calledWith($uuid, transaction)
+      expect(ChangeTrackingService.readForAgent).to.have.been.calledWith($uuid, transaction)
+    })
+
+    it('merges the changes and returns the value that clears them', async () => {
+      ChangeTrackingService.readForAgent.resolves({
+        changes: [{ config: true, lastUpdated: 'b' }, { volumeMounts: true, lastUpdated: 'a' }],
+        lastUpdated: 'now'
+      })
+      expect(await $subject).to.include({ config: true, volumeMounts: true, reboot: false, lastUpdated: 'now' })
     })
 
     it('includes additive change flags as false by default', async () => {
@@ -591,7 +599,7 @@ describe('Agent Service', () => {
       expect(result.prune).to.equal(false)
     })
 
-    context('when ChangeTrackingService#getByIoFogUuid() fails', () => {
+    context('when ChangeTrackingService#readForAgent() fails', () => {
       def('getByFogIdResponse', () => Promise.reject(error))
 
       it(`fails with ${error}`, () => {

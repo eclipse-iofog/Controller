@@ -271,6 +271,22 @@ describe('microservice rebuild sqlite integration', function () {
     expect(rebuildFlags(await agentPoll(application))).to.deep.equal({ plain: true })
   })
 
+  it('keeps a change that was saved after the read, even with an older time', async function () {
+    const AgentService = require('../../../src/services/agent-service')
+    const ChangeTrackingManager = require('../../../src/data/managers/change-tracking-manager')
+    const lastUpdated = new Date(Date.now() - 60000).toISOString()
+    const add = (change) => runTx((transaction) =>
+      ChangeTrackingManager.create({ iofogUuid: fog.uuid, lastUpdated, ...change }, transaction))
+    await add({ config: true })
+    const read = await runTx((transaction) => AgentService.getAgentConfigChanges(fog, transaction))
+    expect(read).to.include({ config: true, volumeMounts: false })
+
+    await add({ volumeMounts: true })
+    await runTx((transaction) => AgentService.resetAgentConfigChanges(fog, read, transaction))
+    expect(await readChanges()).to.include({ config: false, volumeMounts: true })
+    expect(await readChanges()).to.include({ config: false, volumeMounts: false })
+  })
+
   it('tells the agent about a removed microservice', async function () {
     await deploy({ full, minimal: {} })
     expect((await readChanges()).microserviceList).to.equal(true)

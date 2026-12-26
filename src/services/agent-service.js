@@ -1,6 +1,5 @@
 const config = require('../config')
 // const Sequelize = require('sequelize')
-const moment = require('moment')
 // const Op = Sequelize.Op
 const logger = require('../logger')
 
@@ -251,15 +250,13 @@ const updateAgentGpsEndPoint = async function (updateData, fog, transaction) {
 }
 
 const getAgentConfigChanges = async function (ioFog, transaction) {
-  const changeTrackings = await ChangeTrackingService.getByIoFogUuid(ioFog.uuid, transaction)
-  const res = { ...CHANGE_TRACKING_DEFAULT }
-  res.lastUpdated = moment().toISOString()
+  const { changes, lastUpdated } = await ChangeTrackingService.readForAgent(ioFog.uuid, transaction)
+  const res = { ...CHANGE_TRACKING_DEFAULT, lastUpdated }
 
-  for (const changeTracking of changeTrackings) {
+  for (const changeTracking of changes) {
     for (const key of CHANGE_TRACKING_KEYS) {
       res[key] = !!res[key] || !!changeTracking[key]
     }
-    res.lastUpdated = changeTracking.lastUpdated
   }
   return res
 }
