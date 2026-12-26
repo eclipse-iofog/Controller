@@ -1319,7 +1319,7 @@ async function _updateRelatedExtraHostTargetFog (extraHost, newFogUuid, transact
   }
   extraHost.targetFogUuid = fog.uuid
   extraHost.value = fog.host
-  await extraHost.save()
+  await extraHost.save({ transaction })
   // Update tracking change for microservice
   await MicroserviceExtraHostManager.updateOriginMicroserviceChangeTracking(extraHost, transaction)
 }

@@ -14,6 +14,8 @@ describe('microservice rebuild sqlite integration', function () {
   this.timeout(60000)
 
   const appName = 'rebuild-app'
+  // NATS access changes in the background after an update, so these tests use an application of their own
+  const natsAppName = 'rebuild-nats-app'
 
   let harness
   let runTx
@@ -88,18 +90,18 @@ describe('microservice rebuild sqlite integration', function () {
     entrypoint: ['/bin/sh', '-c']
   }
 
-  function appYaml (containers, natsAccess) {
+  function appYaml (application, containers, natsAccess, config) {
     return JSON.stringify({
       apiVersion: 'iofog.org/v3',
       kind: 'Application',
-      metadata: { name: appName },
+      metadata: { name: application },
       spec: {
         natsConfig: { natsAccess },
         microservices: Object.entries(containers).map(([name, container]) => ({
           name,
           agent: { name: 'hub-rebuild' },
           images: { registry: 1, x86: 'nginx:1' },
-          config: {},
+          config,
           natsConfig: { natsAccess },
           container
         }))
@@ -113,14 +115,14 @@ describe('microservice rebuild sqlite integration', function () {
     return copy
   }
 
-  async function deploy (containers, natsAccess = false) {
+  async function deploy (containers, { application = appName, natsAccess = false, config = {} } = {}) {
     const ApplicationService = require('../../../src/services/application-service')
     const { parseAppFile } = require('../../../src/services/yaml-parser-service')
-    const data = await parseAppFile(appYaml(containers, natsAccess))
+    const data = await parseAppFile(appYaml(application, containers, natsAccess, config))
     await runTx(async (transaction) => {
       const ApplicationManager = require('../../../src/data/managers/application-manager')
-      if (await ApplicationManager.findOne({ name: appName }, transaction)) {
-        await ApplicationService.updateApplicationEndPoint(data, appName, false, transaction)
+      if (await ApplicationManager.findOne({ name: application }, transaction)) {
+        await ApplicationService.updateApplicationEndPoint(data, application, false, transaction)
       } else {
         await ApplicationService.createApplicationEndPoint({ ...data, isActivated: true }, false, transaction)
       }
@@ -128,17 +130,30 @@ describe('microservice rebuild sqlite integration', function () {
   }
 
   /** Reads the list as the agent does, which also clears the rebuild flags. */
-  async function agentPoll () {
+  async function agentPoll (application = appName) {
     const AgentService = require('../../../src/services/agent-service')
     const FogManager = require('../../../src/data/managers/iofog-manager')
     return runTx(async (transaction) => {
       const row = await FogManager.findOne({ uuid: fog.uuid }, transaction)
       const { microservices } = await AgentService.getAgentMicroservices(row, transaction)
       return Object.fromEntries(microservices
-        .filter((microservice) => microservice.application === appName)
+        .filter((microservice) => microservice.application === application)
         .map((microservice) => [microservice.name, microservice]))
     })
   }
+
+  /** Reads and clears the change flags as the agent does. It fetches the list only when one is set. */
+  async function readChanges () {
+    const AgentService = require('../../../src/services/agent-service')
+    return runTx(async (transaction) => {
+      const changes = await AgentService.getAgentConfigChanges(fog, transaction)
+      await AgentService.resetAgentConfigChanges(fog, changes, transaction)
+      return changes
+    })
+  }
+
+  const natsFull = { ...full, ports: [] }
+  const deployNats = (containers, options) => deploy(containers, { application: natsAppName, natsAccess: true, ...options })
 
   const rebuildFlags = (microservices) => Object.fromEntries(
     Object.entries(microservices).map(([name, microservice]) => [name, microservice.rebuild])
@@ -147,6 +162,7 @@ describe('microservice rebuild sqlite integration', function () {
   beforeEach(async function () {
     await deploy({ full, minimal: {}, commands: { commands: ['run'] } })
     await agentPoll()
+    await readChanges()
   })
 
   it('recreates nothing when the same application is deployed again', async function () {
@@ -169,27 +185,29 @@ describe('microservice rebuild sqlite integration', function () {
   })
 
   it('recreates microservices once when they get NATS access, and not on the next deploy', async function () {
-    const containers = { full, minimal: {}, commands: { commands: ['run'] } }
+    const containers = { full: natsFull, minimal: {}, commands: { commands: ['run'] } }
     const natsKeys = ['NATS_CREDS_PATH', 'NATS_CA_PATH', 'NATS_SERVER_URL']
+    await deployNats(containers, { natsAccess: false })
+    await agentPoll(natsAppName)
 
-    await deploy(containers, true)
-    const enabled = await agentPoll()
+    await deployNats(containers)
+    const enabled = await agentPoll(natsAppName)
     expect(rebuildFlags(enabled)).to.deep.equal({ full: true, minimal: true, commands: true })
     expect(enabled.full.env.map((it) => it.key)).to.include.members([...natsKeys, 'A'])
 
-    await deploy(containers, true)
-    const again = await agentPoll()
+    await deployNats(containers)
+    const again = await agentPoll(natsAppName)
     expect(rebuildFlags(again)).to.deep.equal({ full: false, minimal: false, commands: false })
     expect(JSON.stringify(again.full)).to.equal(JSON.stringify({ ...enabled.full, rebuild: false }))
 
-    await deploy({ ...containers, minimal: { env: [{ key: 'NEW', value: 'x' }] } }, true)
-    const changed = await agentPoll()
+    await deployNats({ ...containers, minimal: { env: [{ key: 'NEW', value: 'x' }] } })
+    const changed = await agentPoll(natsAppName)
     expect(rebuildFlags(changed)).to.deep.equal({ full: false, minimal: true, commands: false })
     expect(changed.minimal.env.map((it) => it.key)).to.have.members([...natsKeys, 'NEW'])
     expect(changed.minimal.volumeMappings).to.have.length(3)
 
-    await deploy(containers, false)
-    const disabled = await agentPoll()
+    await deployNats(containers, { natsAccess: false })
+    const disabled = await agentPoll(natsAppName)
     expect(rebuildFlags(disabled)).to.deep.equal({ full: true, minimal: true, commands: true })
     expect(disabled.full.env.map((it) => it.key)).to.deep.equal(['A', 'EMPTY', 'B'])
   })
@@ -197,19 +215,19 @@ describe('microservice rebuild sqlite integration', function () {
   it('keeps a mount of the NATS CA at a path that the user chose', async function () {
     const mount = { hostDestination: 'nats-client-ca', containerDestination: '/app/ca', accessMode: 'ro', type: 'volumeMount' }
     const paths = (microservice) => microservice.volumeMappings.map((it) => it.containerDestination)
-    await deploy({ full, minimal: {} }, true)
-    await agentPoll()
+    await deployNats({ full: natsFull, minimal: {} })
+    await agentPoll(natsAppName)
 
-    await deploy({ full, minimal: { volumes: [mount] } }, true)
-    const added = await agentPoll()
+    await deployNats({ full: natsFull, minimal: { volumes: [mount] } })
+    const added = await agentPoll(natsAppName)
     expect(rebuildFlags(added)).to.deep.equal({ full: false, minimal: true })
     expect(paths(added.minimal)).to.include('/app/ca')
 
-    await deploy({ full, minimal: { volumes: [mount] } }, true)
-    expect(rebuildFlags(await agentPoll())).to.deep.equal({ full: false, minimal: false })
+    await deployNats({ full: natsFull, minimal: { volumes: [mount] } })
+    expect(rebuildFlags(await agentPoll(natsAppName))).to.deep.equal({ full: false, minimal: false })
 
-    await deploy({ full, minimal: {} }, true)
-    const removed = await agentPoll()
+    await deployNats({ full: natsFull, minimal: {} })
+    const removed = await agentPoll(natsAppName)
     expect(rebuildFlags(removed)).to.deep.equal({ full: false, minimal: true })
     expect(paths(removed.minimal)).to.not.include('/app/ca')
   })
@@ -224,6 +242,66 @@ describe('microservice rebuild sqlite integration', function () {
     await deploy(changed)
     await deploy(changed)
     expect(rebuildFlags(await agentPoll())).to.deep.equal({ full: false, minimal: false, commands: true })
+  })
+
+  ;[false, true].forEach((natsAccess) => {
+    it(`tells the agent about a changed config ${natsAccess ? 'with' : 'without'} NATS access`, async function () {
+      const application = natsAccess ? natsAppName : appName
+      const containers = { full: natsAccess ? natsFull : full, minimal: {} }
+      await deploy(containers, { application, natsAccess })
+      await agentPoll(application)
+      await readChanges()
+
+      await deploy(containers, { application, natsAccess, config: { a: 1 } })
+      expect((await readChanges()).microserviceConfig).to.equal(true)
+      const microservices = await agentPoll(application)
+      expect(rebuildFlags(microservices)).to.deep.equal({ full: false, minimal: false })
+      expect(microservices.full.config).to.equal('{"a":1}')
+    })
+  })
+
+  it('tells the agent about a change in an application without environment variables, volumes and NATS access', async function () {
+    const application = 'rebuild-plain-app'
+    await deploy({ plain: { commands: ['run'], memoryLimit: 64 } }, { application })
+    await agentPoll(application)
+    await readChanges()
+
+    await deploy({ plain: { commands: ['run'], memoryLimit: 128 } }, { application })
+    expect((await readChanges()).microserviceList).to.equal(true)
+    expect(rebuildFlags(await agentPoll(application))).to.deep.equal({ plain: true })
+  })
+
+  it('tells the agent about a removed microservice', async function () {
+    await deploy({ full, minimal: {} })
+    expect((await readChanges()).microserviceList).to.equal(true)
+  })
+
+  it('recreates a microservice when the microservice that its extra host names moves', async function () {
+    const MicroservicesService = require('../../../src/services/microservices-service')
+    await deploy({
+      full,
+      minimal: {},
+      commands: { commands: ['run'], extraHosts: [{ name: 'peer', address: `\${Apps.${appName}.minimal.local}` }] }
+    })
+    const { minimal: { uuid }, commands } = await agentPoll()
+    await readChanges()
+    const IofogService = require('../../../src/services/iofog-service')
+    await runTx((transaction) => IofogService._updateMicroserviceExtraHosts(fog.uuid, '127.0.0.1', transaction))
+    expect((await agentPoll()).commands.extraHosts).to.deep.equal(commands.extraHosts)
+
+    const target = await runTx((transaction) => require('../../../src/services/iofog-service').createFogEndPoint({
+      name: 'peer-rebuild',
+      host: '127.0.0.3',
+      archId: 1,
+      containerEngine: 'edgelet'
+    }, false, transaction))
+    await runTx((transaction) => MicroservicesService.updateMicroserviceEndPoint(
+      uuid, { iofogUuid: target.uuid }, false, transaction
+    ))
+    expect((await readChanges()).microserviceList).to.equal(true)
+    const microservices = await agentPoll()
+    expect(rebuildFlags(microservices)).to.deep.equal({ full: false, commands: true })
+    expect(JSON.stringify(microservices.commands.extraHosts)).to.include('127.0.0.3')
   })
 
   it('recreates a microservice that moves to another agent', async function () {
@@ -279,6 +357,7 @@ describe('microservice rebuild sqlite integration', function () {
   Object.entries(changes).forEach(([field, value]) => {
     it(`recreates the microservice when ${field} changes`, async function () {
       await deploy({ full: { ...full, [field]: value }, minimal: {}, commands: { commands: ['run'] } })
+      expect((await readChanges()).microserviceList).to.equal(true)
       expect(rebuildFlags(await agentPoll())).to.deep.equal({ full: true, minimal: false, commands: false })
     })
   })
