@@ -15052,7 +15052,7 @@ SOFTWARE.
 
 Components:
 
-- node-forge@1.4.5 (BSD-3-Clause OR GPL-2.0)
+- node-forge@1.5.0 (BSD-3-Clause OR GPL-2.0)
 
 ```
 You may use the Forge project under the terms of either the BSD License or the

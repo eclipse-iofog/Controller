@@ -16768,11 +16768,11 @@
       "version": "3.3.2"
     },
     {
-      "bom-ref": "pkg:npm/node-forge@1.4.5",
+      "bom-ref": "pkg:npm/node-forge@1.5.0",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "cf905f3badc5d795435c7d896a2745082942c882cf3482a8cb521ec014cb5de70099018db1219b7a9411fa33a96a6dd05efb3de2f8f554fea3ea2e10b4ea2398"
+          "content": "b60bb83f5b197fb54ba056fa3180293131b5476c0422d04dec616d635f347e0c0eede3c61fbc88cd12bded8b118912496594f01053879f3fa7682bf3f0326031"
         }
       ],
       "licenses": [
@@ -16787,10 +16787,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/node-forge@1.4.5",
+      "purl": "pkg:npm/node-forge@1.5.0",
       "scope": "required",
       "type": "library",
-      "version": "1.4.5"
+      "version": "1.5.0"
     },
     {
       "bom-ref": "pkg:npm/node-gyp@13.2.0",
@@ -24551,7 +24551,7 @@
         "pkg:npm/node-fetch-npm@2.0.4",
         "pkg:npm/node-fetch@2.7.0",
         "pkg:npm/node-fetch@3.3.2",
-        "pkg:npm/node-forge@1.4.5",
+        "pkg:npm/node-forge@1.5.0",
         "pkg:npm/node-gyp@13.2.0",
         "pkg:npm/nopt@10.0.1",
         "pkg:npm/npm-run-path@2.0.2",
@@ -24749,7 +24749,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:aed676eb-1dd7-5bf2-b062-01a28d37933a",
+  "serialNumber": "urn:uuid:5c64cde2-3dd2-517d-9713-7a85fcc901d1",
   "specVersion": "1.6",
   "version": 1
 }
