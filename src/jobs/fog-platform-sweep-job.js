@@ -55,9 +55,12 @@ function hasNonK8sServiceHubDrift (service, defaultRouterConfig) {
   if (!defaultRouterConfig) {
     return false
   }
-  const listenerName = `${service.name}-listener`
-  const listeners = defaultRouterConfig.bridges?.tcpListeners || {}
-  return !listeners[listenerName]
+  const bridges = defaultRouterConfig.bridges || {}
+  if (!bridges.tcpListeners?.[`${service.name}-listener`]) {
+    return true
+  }
+  // The other types have their connector on the agent of the microservice or the named agent.
+  return service.type === 'external' && !bridges.tcpConnectors?.[`${service.name}-connector`]
 }
 
 async function evaluateSweepCandidates (transaction) {

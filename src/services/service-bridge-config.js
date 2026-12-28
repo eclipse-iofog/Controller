@@ -1,5 +1,7 @@
 const FogManager = require('../data/managers/iofog-manager')
 const MicroserviceManager = require('../data/managers/microservice-manager')
+const RouterManager = require('../data/managers/router-manager')
+const ServiceManager = require('../data/managers/service-manager')
 const ChangeTrackingService = require('./change-tracking-service')
 const IofogService = require('./iofog-service')
 const {
@@ -9,6 +11,7 @@ const {
 const Errors = require('../helpers/errors')
 const ErrorMessages = require('../helpers/error-messages')
 const AppHelper = require('../helpers/app-helper')
+const Constants = require('../helpers/constants')
 
 function isServiceDerivedBridgeKey (name) {
   return typeof name === 'string' && name.endsWith('-listener')
@@ -45,18 +48,30 @@ async function _resolveFogTagValues (fogUuid, transaction) {
   return []
 }
 
+/** Services that are reached on the router of this agent because it is their default bridge. */
+async function _findServicesBridgedOnFog (fogUuid, transaction) {
+  const services = await ServiceManager.findAllWithTags({}, transaction)
+  if (services.length === 0) {
+    return []
+  }
+  const defaultRouter = await RouterManager.findOne({ isDefault: true }, transaction)
+  const runsDefaultRouter = !!defaultRouter && defaultRouter.iofogUuid === fogUuid
+  return services.filter((service) => {
+    const bridge = service.defaultBridge || Constants.DEFAULT_ROUTER_NAME
+    return bridge === Constants.DEFAULT_ROUTER_NAME ? runsDefaultRouter : bridge === fogUuid
+  })
+}
+
 async function recomputeServiceBridgeConfig (fogUuid, baseConfig, transaction) {
   // baseConfig must be freshly built from router DB state (connectors/upstreams), not stale MS JSON.
   let config = stripServiceDerivedBridges(baseConfig)
 
   const tagValues = await _resolveFogTagValues(fogUuid, transaction)
   const serviceTags = await IofogService._extractServiceTags(tagValues)
-  if (serviceTags.length === 0) {
-    await _persistRouterConfigIfPresent(fogUuid, config, transaction)
-    return config
-  }
-
-  const services = await IofogService._findMatchingServices(serviceTags, transaction)
+  const services = [
+    ...await _findServicesBridgedOnFog(fogUuid, transaction),
+    ...await IofogService._findMatchingServices(serviceTags, transaction)
+  ]
   for (const service of services) {
     const listenerConfig = buildTcpListenerForService(service)
     config = IofogService._mergeTcpListener(config, listenerConfig)
