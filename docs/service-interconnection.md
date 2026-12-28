@@ -261,7 +261,7 @@ Two lookups use that rule.
 3. If one of those values is `all`, select every service.
 4. Otherwise select services whose tag equals that token.
 
-Fog reconcile then rebuilds that agent's router `tcpListeners`. Listeners whose name ends with `-listener` are removed and replaced by the current match. `tcpConnectors` on that agent are left in place. Each match becomes:
+Fog reconcile then rebuilds that agent's router `tcpListeners`. Listeners whose name ends with `-listener` are removed and replaced by the current match, plus every service whose `defaultBridge` is this agent's router. For `default-router`, that is the agent that runs the default router. `tcpConnectors` on that agent are left in place. Each match becomes:
 
 ```json
 {
