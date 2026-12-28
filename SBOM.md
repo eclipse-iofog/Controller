@@ -14,7 +14,7 @@ The image installs production dependencies from `package-lock.json` with `npm ci
 | optional | A development dependency: lint, test and build tooling. It is not installed in the image. |
 | excluded | Not used here |
 
-Required 534, optional 451, excluded 0.
+Required 534, optional 438, excluded 0.
 
 ## Inventory
 
@@ -23,7 +23,7 @@ Required 534, optional 451, excluded 0.
 | Component | Version | License | Where |
 | --- | --- | --- | --- |
 | SQLite | 3.52.0 | blessing | npm |
-| edgeops-console | v1.2.0 | EPL-2.0 | image |
+| edgeops-console | v1.2.1 | EPL-2.0 | image |
 | @aws-sdk/client-secrets-manager | 3.1156.0 | Apache-2.0 | npm |
 | @aws-sdk/core | 3.978.5 | Apache-2.0 | npm |
 | @aws-sdk/credential-provider-env | 3.972.76 | Apache-2.0 | npm |
@@ -584,7 +584,7 @@ Required 534, optional 451, excluded 0.
 | @humanwhocodes/config-array | 0.13.0 | Apache-2.0 | npm |
 | @humanwhocodes/module-importer | 1.0.1 | Apache-2.0 | npm |
 | @humanwhocodes/object-schema | 2.0.3 | BSD-3-Clause | npm |
-| @isaacs/cliui | 8.0.2 | ISC | npm |
+| @isaacs/nonrecursive-glob-match | 1.1.13 | BlueOak-1.0.0 | npm |
 | @istanbuljs/load-nyc-config | 1.1.0 | ISC | npm |
 | @istanbuljs/schema | 0.1.6 | MIT | npm |
 | @jridgewell/gen-mapping | 0.3.13 | MIT | npm |
@@ -596,7 +596,6 @@ Required 534, optional 451, excluded 0.
 | @nodelib/fs.stat | 2.0.5 | MIT | npm |
 | @nodelib/fs.walk | 1.2.8 | MIT | npm |
 | @one-ini/wasm | 0.1.1 | MIT | npm |
-| @pkgjs/parseargs | 0.11.0 | MIT | npm |
 | @rtsao/scc | 1.1.0 | MIT | npm |
 | @sentry-internal/tracing | 7.120.4 | MIT | npm |
 | @sentry/core | 7.120.4 | MIT | npm |
@@ -618,8 +617,6 @@ Required 534, optional 451, excluded 0.
 | acorn | 8.11.3 | MIT | npm |
 | aggregate-error | 3.1.0 | MIT | npm |
 | ajv | 6.15.0 | MIT | npm |
-| ansi-regex | 6.2.2 | MIT | npm |
-| ansi-styles | 6.2.3 | MIT | npm |
 | append-transform | 2.0.0 | MIT | npm |
 | archy | 1.0.0 | MIT | npm |
 | array-buffer-byte-length | 1.0.2 | MIT | npm |
@@ -684,10 +681,8 @@ Required 534, optional 451, excluded 0.
 | diff | 8.0.3 | BSD-3-Clause | npm |
 | doctrine | 2.1.0 | Apache-2.0 | npm |
 | doctrine | 3.0.0 | Apache-2.0 | npm |
-| eastasianwidth | 0.2.0 | MIT | npm |
 | editorconfig | 1.0.7 | MIT | npm |
 | electron-to-chromium | 1.5.420 | ISC | npm |
-| emoji-regex | 9.2.2 | MIT | npm |
 | error-ex | 1.3.4 | MIT | npm |
 | es-abstract | 1.24.2 | MIT | npm |
 | es-iterator-helpers | 1.3.3 | MIT | npm |
@@ -754,8 +749,7 @@ Required 534, optional 451, excluded 0.
 | get-stdin | 8.0.0 | MIT | npm |
 | get-symbol-description | 1.1.0 | MIT | npm |
 | glob-parent | 6.0.2 | ISC | npm |
-| glob | 10.5.0 | ISC | npm |
-| glob | 13.0.6 | BlueOak-1.0.0 | npm |
+| glob | 14.0.9 | BlueOak-1.0.0 | npm |
 | glob | 7.2.3 | ISC | npm |
 | global-agent | 3.0.0 | BSD-3-Clause | npm |
 | globals | 13.24.0 | MIT | npm |
@@ -823,7 +817,6 @@ Required 534, optional 451, excluded 0.
 | istanbul-lib-source-maps | 4.0.1 | BSD-3-Clause | npm |
 | istanbul-reports | 3.2.0 | BSD-3-Clause | npm |
 | iterator.prototype | 1.1.5 | MIT | npm |
-| jackspeak | 3.4.3 | BlueOak-1.0.0 | npm |
 | js-beautify | 1.15.4 | MIT | npm |
 | js-cookie | 3.0.8 | MIT | npm |
 | js-tokens | 4.0.0 | MIT | npm |
@@ -850,8 +843,7 @@ Required 534, optional 451, excluded 0.
 | log-symbols | 4.1.0 | MIT | npm |
 | loose-envify | 1.4.0 | MIT | npm |
 | loupe | 3.2.1 | MIT | npm |
-| lru-cache | 10.4.3 | ISC | npm |
-| lru-cache | 11.5.2 | BlueOak-1.0.0 | npm |
+| lru-cache | 11.6.8 | BlueOak-1.0.0 | npm |
 | lru-cache | 5.1.1 | ISC | npm |
 | lru-cache | 6.0.0 | ISC | npm |
 | lru-queue | 0.1.0 | MIT | npm |
@@ -861,9 +853,8 @@ Required 534, optional 451, excluded 0.
 | md5 | 2.3.0 | BSD-3-Clause | npm |
 | memoizee | 0.4.17 | ISC | npm |
 | mime | 2.6.0 | MIT | npm |
-| minimatch | 10.2.6 | BlueOak-1.0.0 | npm |
+| minimatch | 11.0.28 | BlueOak-1.0.0 | npm |
 | minimatch | 3.1.5 | ISC | npm |
-| minimatch | 9.0.9 | ISC | npm |
 | minipass | 7.1.3 | BlueOak-1.0.0 | npm |
 | mkdirp | 3.0.1 | MIT | npm |
 | mocha-junit-reporter | 2.2.1 | MIT | npm |
@@ -901,8 +892,7 @@ Required 534, optional 451, excluded 0.
 | path-is-absolute | 1.0.1 | MIT | npm |
 | path-key | 3.1.1 | MIT | npm |
 | path-parse | 1.0.7 | MIT | npm |
-| path-scurry | 1.11.1 | BlueOak-1.0.0 | npm |
-| path-scurry | 2.0.2 | BlueOak-1.0.0 | npm |
+| path-scurry | 3.0.3 | BlueOak-1.0.0 | npm |
 | path-to-regexp | 6.3.0 | MIT | npm |
 | pathval | 2.0.1 | MIT | npm |
 | pify | 4.0.1 | MIT | npm |
@@ -956,13 +946,11 @@ Required 534, optional 451, excluded 0.
 | standard-engine | 15.1.0 | MIT | npm |
 | standard | 17.1.2 | MIT | npm |
 | stop-iteration-iterator | 1.1.0 | MIT | npm |
-| string-width | 5.1.2 | MIT | npm |
 | string.prototype.matchall | 4.0.12 | MIT | npm |
 | string.prototype.repeat | 1.0.0 | MIT | npm |
 | string.prototype.trim | 1.2.11 | MIT | npm |
 | string.prototype.trimend | 1.0.10 | MIT | npm |
 | string.prototype.trimstart | 1.0.8 | MIT | npm |
-| strip-ansi | 7.2.0 | MIT | npm |
 | strip-bom | 3.0.0 | MIT | npm |
 | strip-bom | 4.0.0 | MIT | npm |
 | strip-json-comments | 3.1.1 | MIT | npm |
@@ -1001,7 +989,6 @@ Required 534, optional 451, excluded 0.
 | word-wrap | 1.2.5 | MIT | npm |
 | workerpool | 9.3.4 | Apache-2.0 | npm |
 | wrap-ansi | 6.2.0 | MIT | npm |
-| wrap-ansi | 8.1.0 | MIT | npm |
 | write-file-atomic | 3.0.3 | ISC | npm |
 | xdg-basedir | 4.0.0 | MIT | npm |
 | xml | 1.0.1 | MIT | npm |

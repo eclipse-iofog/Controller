@@ -22,8 +22,8 @@
     },
     {
       "name": "edgeops-console",
-      "version": "v1.2.0",
-      "purl": "pkg:github/Datasance/edgeops-console@v1.2.0",
+      "version": "v1.2.1",
+      "purl": "pkg:github/Datasance/edgeops-console@v1.2.1",
       "type": "application",
       "scope": "required",
       "license": "EPL-2.0",

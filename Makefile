@@ -1,5 +1,5 @@
 # Local Docker build — mirrors CI/release build-args (see .github/actions/set-build-env).
-# Override any variable: make build FLAVOR=iofog EDGEOPS_CONSOLE_VERSION=v1.2.0
+# Override any variable: make build FLAVOR=iofog EDGEOPS_CONSOLE_VERSION=v1.2.1
 
 FLAVOR ?= datasance
 IMAGE_NAME ?= controller
@@ -25,7 +25,7 @@ else
   $(error FLAVOR must be "datasance" or "iofog", got "$(FLAVOR)")
 endif
 
-EDGEOPS_CONSOLE_VERSION ?= v1.2.0
+EDGEOPS_CONSOLE_VERSION ?= v1.2.1
 
 IMAGE_REF = $(IMAGE_REGISTRY)/$(IMAGE_NAME):$(DOCKER_TAG)
 
@@ -40,7 +40,7 @@ DOCKER_BUILD_ARGS = \
   --build-arg RBAC_API_VERSION=$(RBAC_API_VERSION)
 
 # license-gen writes the SBOM files from sbom.json; it needs Go and node_modules (npm ci).
-LICENSEGEN_VERSION ?= v1.0.0
+LICENSEGEN_VERSION ?= v1.0.2
 LICENSEGEN         := go run github.com/Datasance/license-gen/cmd/license-gen@$(LICENSEGEN_VERSION)
 
 .PHONY: default help build push build-iofog build-datasance print-vars sbom sbom-check

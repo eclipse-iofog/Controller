@@ -178,7 +178,18 @@
     "express": {
       "proxy-addr": "2.0.8"
     },
-    "qs": "6.16.1"
-
+    "qs": "6.16.1",
+    "mocha": {
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.28"
+    },
+    "nyc": {
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.28"
+    },
+    "js-beautify": {
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.28"
+    }
   }
 }

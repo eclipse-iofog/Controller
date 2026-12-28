@@ -26,7 +26,7 @@
       "version": "3.52.0"
     },
     {
-      "bom-ref": "pkg:github/Datasance/edgeops-console@v1.2.0",
+      "bom-ref": "pkg:github/Datasance/edgeops-console@v1.2.1",
       "description": "Built from its release tag by the Dockerfile (EDGEOPS_CONSOLE_VERSION) and served from the image. Its own dependencies are in its SBOM.",
       "licenses": [
         {
@@ -40,10 +40,10 @@
           "value": "image"
         }
       ],
-      "purl": "pkg:github/Datasance/edgeops-console@v1.2.0",
+      "purl": "pkg:github/Datasance/edgeops-console@v1.2.1",
       "scope": "required",
       "type": "application",
-      "version": "v1.2.0"
+      "version": "v1.2.1"
     },
     {
       "bom-ref": "pkg:npm/%40aws-sdk/client-secrets-manager@3.1156.0",
@@ -1621,29 +1621,29 @@
       "version": "2.0.3"
     },
     {
-      "bom-ref": "pkg:npm/%40isaacs/cliui@8.0.2",
+      "bom-ref": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.13",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3bc8dc8da6d76a578e1bd0d0d3e0115d66414df9cfe16340ab3ba224aee5978e009b118abff2763384cf8f18d8df39c109fbc15c5cee726d6dc1dc85c9b16a10"
+          "content": "6a9d877456111953adbe5116728e14eabae8286f1e1488d50993e081b081cdcb4643f6ff53a005a5f62241acc4929a3b687c5fe9eeeb2638ee46db5b7200b295"
         }
       ],
       "licenses": [
         {
-          "expression": "ISC"
+          "expression": "BlueOak-1.0.0"
         }
       ],
-      "name": "@isaacs/cliui",
+      "name": "@isaacs/nonrecursive-glob-match",
       "properties": [
         {
           "name": "controller:closures",
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/%40isaacs/cliui@8.0.2",
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.13",
       "scope": "optional",
       "type": "library",
-      "version": "8.0.2"
+      "version": "1.1.13"
     },
     {
       "bom-ref": "pkg:npm/%40istanbuljs/load-nyc-config@1.1.0",
@@ -3671,31 +3671,6 @@
       "version": "2.3.1"
     },
     {
-      "bom-ref": "pkg:npm/%40pkgjs/parseargs@0.11.0",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "fb55648dd0f44012cfa1d1ab2547aa6ab1fc54022f40e0c86f087d5e93f94b28ac7fb628420b0928f345a2aa8b425bbe550fed552b21311ea5a0f327f14f9d3e"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "@pkgjs/parseargs",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/%40pkgjs/parseargs@0.11.0",
-      "scope": "optional",
-      "type": "library",
-      "version": "0.11.0"
-    },
-    {
       "bom-ref": "pkg:npm/%40protobufjs/aspromise@1.1.2",
       "hashes": [
         {
@@ -4971,31 +4946,6 @@
       "version": "5.0.1"
     },
     {
-      "bom-ref": "pkg:npm/ansi-regex@6.2.2",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "06add2992a721476968cf93c21ff7273ab2f33c739e9d079040b56e106f0e631d3c305d77132e844c9290c9a7a54bd17ce559a0874d7ae415444c6260f4b0baa"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "ansi-regex",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/ansi-regex@6.2.2",
-      "scope": "optional",
-      "type": "library",
-      "version": "6.2.2"
-    },
-    {
       "bom-ref": "pkg:npm/ansi-styles@4.3.0",
       "hashes": [
         {
@@ -5019,31 +4969,6 @@
       "scope": "required",
       "type": "library",
       "version": "4.3.0"
-    },
-    {
-      "bom-ref": "pkg:npm/ansi-styles@6.2.3",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "e038fa336f0907ea001fc9059132d4a3e6b68f038592ea9bdf2b9c53408035c45151bc52d1c3f49d96021a371cdc1357c1122c5159831a0cdac267bbcef247be"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "ansi-styles",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/ansi-styles@6.2.3",
-      "scope": "optional",
-      "type": "library",
-      "version": "6.2.3"
     },
     {
       "bom-ref": "pkg:npm/append-field@1.0.0",
@@ -8653,31 +8578,6 @@
       "version": "4.1.3"
     },
     {
-      "bom-ref": "pkg:npm/eastasianwidth@0.2.0",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "23cf1361959cf578981d1438ff7739ae38df8248e12f25b696e18885e18445b350e8e63bc93c9b6a74a90d765af32ed550ff589837186be7b2ab871aee22ea58"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "eastasianwidth",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/eastasianwidth@0.2.0",
-      "scope": "optional",
-      "type": "library",
-      "version": "0.2.0"
-    },
-    {
       "bom-ref": "pkg:npm/ecdsa-sig-formatter@1.0.11",
       "hashes": [
         {
@@ -8826,31 +8726,6 @@
       "scope": "required",
       "type": "library",
       "version": "8.0.0"
-    },
-    {
-      "bom-ref": "pkg:npm/emoji-regex@9.2.2",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "2f5f03689b17494936fb8da9bfc98bb398c94f686a164144e23db5c0e9a06d4aac67684bef636c514efce60f515e0a37b3464d815978d93887a7766d3affd5ca"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "emoji-regex",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/emoji-regex@9.2.2",
-      "scope": "optional",
-      "type": "library",
-      "version": "9.2.2"
     },
     {
       "bom-ref": "pkg:npm/encodeurl@2.0.0",
@@ -11591,36 +11466,11 @@
       "version": "6.0.2"
     },
     {
-      "bom-ref": "pkg:npm/glob@10.5.0",
+      "bom-ref": "pkg:npm/glob@14.0.9",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "0df5cdf037e127b347dce7bb7059aedcd0aed7029b911789f13a2bcd20056d22ab94d69048a7c8cea62a558f3395bb3634b05b5a9462539d865f63db68154d92"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "ISC"
-        }
-      ],
-      "name": "glob",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/glob@10.5.0",
-      "scope": "optional",
-      "type": "library",
-      "version": "10.5.0"
-    },
-    {
-      "bom-ref": "pkg:npm/glob@13.0.6",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "5a3972ae89669bcb83a66fe8806c976576f567e09ad81f0d6c9c2a0558346b12bd19b05ea12ef2195eaf8d79d87469ba5f9de27a112ec716f288aa7c42637857"
+          "content": "6ffe969e9e3861a0d612382c51db8f78eab65ffd7f66f851a523b0288e7e4290ad2ca1a90b274c5ee4037268aa14e568b133a823e83bbd7c19ae6a73f5b53d2f"
         }
       ],
       "licenses": [
@@ -11635,10 +11485,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/glob@13.0.6",
+      "purl": "pkg:npm/glob@14.0.9",
       "scope": "optional",
       "type": "library",
-      "version": "13.0.6"
+      "version": "14.0.9"
     },
     {
       "bom-ref": "pkg:npm/glob@7.2.3",
@@ -14311,31 +14161,6 @@
       "version": "1.1.5"
     },
     {
-      "bom-ref": "pkg:npm/jackspeak@3.4.3",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "386959429cf6c9f6a103f45dd58f0277d48812caaf5e42d5a12c3f720c219e114c0dbb1015e658a0927b6c86414bd05c6a6516f7a6acabf9e93d6ba033e45007"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "BlueOak-1.0.0"
-        }
-      ],
-      "name": "jackspeak",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/jackspeak@3.4.3",
-      "scope": "optional",
-      "type": "library",
-      "version": "3.4.3"
-    },
-    {
       "bom-ref": "pkg:npm/jake@10.9.4",
       "hashes": [
         {
@@ -15655,36 +15480,11 @@
       "version": "3.2.1"
     },
     {
-      "bom-ref": "pkg:npm/lru-cache@10.4.3",
+      "bom-ref": "pkg:npm/lru-cache@11.6.8",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "24d03365c5eb0ade365462ee633d337c0cc37c0bc9596e807d8943050c835790c2948da6e6c0262be3883bbb39f577ec46c587a74da3009ad169d3d1193b7a49"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "ISC"
-        }
-      ],
-      "name": "lru-cache",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/lru-cache@10.4.3",
-      "scope": "optional",
-      "type": "library",
-      "version": "10.4.3"
-    },
-    {
-      "bom-ref": "pkg:npm/lru-cache@11.5.2",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "e297ccd457f4c79d28d2d4306f9b9cc3f4733720f4fd824c13a215712b5a959b8c5b176ddec47786e4ad4edc73e0f526bd97d182ebc37a36acbd0da489f475d6"
+          "content": "8b984cd195d8e49b6359dceda5da2c95eb9447e2ba69e1a8495147fd9ee50e322a5279c1b44ff61ed0d4be5ba72ef58cd68fe21915268f357a98dd620e0b42c8"
         }
       ],
       "licenses": [
@@ -15699,10 +15499,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/lru-cache@11.5.2",
+      "purl": "pkg:npm/lru-cache@11.6.8",
       "scope": "optional",
       "type": "library",
-      "version": "11.5.2"
+      "version": "11.6.8"
     },
     {
       "bom-ref": "pkg:npm/lru-cache@5.1.1",
@@ -16218,11 +16018,11 @@
       "version": "3.1.0"
     },
     {
-      "bom-ref": "pkg:npm/minimatch@10.2.6",
+      "bom-ref": "pkg:npm/minimatch@11.0.28",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "be92d012cf952c2af59d4d015d2d3b99a628170943007d209e042ebadb71230bad0c510c1ead9b957fbcbe98310dd2b72753f08c22627a9efb3a2b536782e5d4"
+          "content": "8ed5c6fdc46b23546811b06a6db3182c0ffead7939daf15bb1ba39c16e3e6270675308501db553d3f98f81d7f04e52aada6d8c191ad62842d8fd4a2601a2f455"
         }
       ],
       "licenses": [
@@ -16237,10 +16037,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/minimatch@10.2.6",
+      "purl": "pkg:npm/minimatch@11.0.28",
       "scope": "optional",
       "type": "library",
-      "version": "10.2.6"
+      "version": "11.0.28"
     },
     {
       "bom-ref": "pkg:npm/minimatch@3.1.5",
@@ -16291,31 +16091,6 @@
       "scope": "required",
       "type": "library",
       "version": "5.1.9"
-    },
-    {
-      "bom-ref": "pkg:npm/minimatch@9.0.9",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "381c0137d00be1daa61139694b6cdab31faf4de59c956ce46e57d993b2930398f78de38e373fed4429d9a26532bcd83cdf02f966ff52b3a1cc2570202fc47662"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "ISC"
-        }
-      ],
-      "name": "minimatch",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/minimatch@9.0.9",
-      "scope": "optional",
-      "type": "library",
-      "version": "9.0.9"
     },
     {
       "bom-ref": "pkg:npm/minimist@1.2.8",
@@ -18293,11 +18068,11 @@
       "version": "1.0.7"
     },
     {
-      "bom-ref": "pkg:npm/path-scurry@1.11.1",
+      "bom-ref": "pkg:npm/path-scurry@3.0.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "5dae0dc35ec54bd02940527dba62e2252e28ac68e6ed9cf052bc1a99c190b874b30f2b61f5ba0a0dac9c61d0dc643baa6004d7c381c55e06aa59372d5bfbf51c"
+          "content": "21eddcdc5fbb5893940abd2bf15f2e12e9d8e528f83c6143a0166f170ec998726cffe1f91992be1ac20cf2d1cc719cbb736ed98fe53534e715cea942eed049a6"
         }
       ],
       "licenses": [
@@ -18312,35 +18087,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/path-scurry@1.11.1",
+      "purl": "pkg:npm/path-scurry@3.0.3",
       "scope": "optional",
       "type": "library",
-      "version": "1.11.1"
-    },
-    {
-      "bom-ref": "pkg:npm/path-scurry@2.0.2",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "dcefe2555b0900fb0e9e9c1621e0fe77acffecf9aa029c9078f52d0a77636ad8fff48e4bca51efb79aa5b856814f7239877af57a37d1d39e9cf850aff8d9cd5e"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "BlueOak-1.0.0"
-        }
-      ],
-      "name": "path-scurry",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/path-scurry@2.0.2",
-      "scope": "optional",
-      "type": "library",
-      "version": "2.0.2"
+      "version": "3.0.3"
     },
     {
       "bom-ref": "pkg:npm/path-to-regexp@0.1.13",
@@ -21663,31 +21413,6 @@
       "version": "4.2.3"
     },
     {
-      "bom-ref": "pkg:npm/string-width@5.1.2",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "1e72ce091def8dc63c6dea0d2ed723679fe7c67d9a7e6304ea586b0eb79ba24a8c6a9f976de5bc9fd4d7a4f0cea9d18ae6a708de84f418a4d6eb00bb10c895a8"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "string-width",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/string-width@5.1.2",
-      "scope": "optional",
-      "type": "library",
-      "version": "5.1.2"
-    },
-    {
       "bom-ref": "pkg:npm/string.prototype.matchall@4.0.12",
       "hashes": [
         {
@@ -21886,31 +21611,6 @@
       "scope": "required",
       "type": "library",
       "version": "6.0.1"
-    },
-    {
-      "bom-ref": "pkg:npm/strip-ansi@7.2.0",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "c833cc363a785b27d80641e78c844b7dc6b58ba28cc860adb1582829eff3d7eeafba481a10d76018166df9998a3dce206afbc46793a01df1ddadace180dc86ef"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "strip-ansi",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/strip-ansi@7.2.0",
-      "scope": "optional",
-      "type": "library",
-      "version": "7.2.0"
     },
     {
       "bom-ref": "pkg:npm/strip-bom@3.0.0",
@@ -23907,31 +23607,6 @@
       "version": "7.0.0"
     },
     {
-      "bom-ref": "pkg:npm/wrap-ansi@8.1.0",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "b22ed0588eb350cab9e9b11216f6a0b66ccc7463ada317d1f927b3d753286df73bb66f9591472493d6d6d9479f7d319551b3a4b31992c34000da0b3c83bd4d09"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "name": "wrap-ansi",
-      "properties": [
-        {
-          "name": "controller:closures",
-          "value": "npm"
-        }
-      ],
-      "purl": "pkg:npm/wrap-ansi@8.1.0",
-      "scope": "optional",
-      "type": "library",
-      "version": "8.1.0"
-    },
-    {
       "bom-ref": "pkg:npm/wrappy@1.0.2",
       "hashes": [
         {
@@ -24505,7 +24180,7 @@
     {
       "dependsOn": [
         "pkg:generic/sqlite@3.52.0",
-        "pkg:github/Datasance/edgeops-console@v1.2.0",
+        "pkg:github/Datasance/edgeops-console@v1.2.1",
         "pkg:npm/%40aws-sdk/client-secrets-manager@3.1156.0",
         "pkg:npm/%40aws-sdk/core@3.978.5",
         "pkg:npm/%40aws-sdk/credential-provider-env@3.972.76",
@@ -25069,12 +24744,12 @@
         {
           "name": "license-gen",
           "type": "application",
-          "version": "1.0.0"
+          "version": "1.0.2"
         }
       ]
     }
   },
-  "serialNumber": "urn:uuid:b3156cfa-e42b-5af4-8a81-6c3702165f49",
+  "serialNumber": "urn:uuid:aed676eb-1dd7-5bf2-b062-01a28d37933a",
   "specVersion": "1.6",
   "version": 1
 }
