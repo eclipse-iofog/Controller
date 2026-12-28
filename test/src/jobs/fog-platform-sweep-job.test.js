@@ -255,5 +255,17 @@ describe('fog-platform-sweep-job', () => {
 
       expect(shouldEnqueue).to.equal(true)
     })
+
+    it('detects a missing connector of an external service on the default router', () => {
+      const service = { name: 'api', type: 'external', provisioningStatus: 'ready' }
+      const tcpListeners = { 'api-listener': {} }
+      const drift = (service, tcpConnectors) => FogPlatformSweepJob.hasNonK8sServiceHubDrift(service, {
+        bridges: { tcpListeners, tcpConnectors }
+      })
+
+      expect(drift(service, {})).to.equal(true)
+      expect(drift(service, { 'api-connector': {} })).to.equal(false)
+      expect(drift({ ...service, type: 'microservice' }, {})).to.equal(false)
+    })
   })
 })

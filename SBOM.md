@@ -394,7 +394,7 @@ Required 534, optional 438, excluded 0.
 | node-fetch-npm | 2.0.4 | MIT | npm |
 | node-fetch | 2.7.0 | MIT | npm |
 | node-fetch | 3.3.2 | MIT | npm |
-| node-forge | 1.4.5 | BSD-3-Clause OR GPL-2.0 | npm |
+| node-forge | 1.5.0 | BSD-3-Clause OR GPL-2.0 | npm |
 | node-gyp | 13.2.0 | MIT | npm |
 | nopt | 10.0.1 | ISC | npm |
 | npm-run-path | 2.0.2 | MIT | npm |

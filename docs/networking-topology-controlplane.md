@@ -168,8 +168,7 @@ A missing port is stored as the default (5671, 55671, 45671). `host` is required
 |---|---|---|
 | StatefulSet | `nats` | `serviceName: nats-headless`. Replicas = `spec.replicas.nats`, minimum 2 |
 | Service | `nats-headless` | `ClusterIP: None`. All NATS ports. Pod DNS `nats-0.nats-headless`, `nats-1.nats-headless`, … |
-| Service | `nats` | Type from `spec.services.nats` (LoadBalancer if type is empty). Ports: cluster, leaf, mqtt |
-| Service | `nats-server` | Type from `spec.services.natsServer`. Ports: client and monitor only |
+| Service | `nats` | Type from `spec.services.nats` (LoadBalancer if type is empty). Ports: client, cluster, leaf, mqtt |
 | ConfigMap | `iofog-nats-config` | Key `server.conf` |
 | ConfigMap | `iofog-nats-jwt-bundle` | Account JWT files |
 | PVC template | `js-data` | JetStream file store. Default size 10Gi |
@@ -179,11 +178,13 @@ Run-as user/group/fsGroup is 10000.
 
 | Name | Port | Where it is exposed |
 |---|---|---|
-| client | 4222 | Headless and `nats-server`. Not on Service `nats` |
+| client | 4222 | Headless and Service `nats`. Requires TLS |
 | cluster | 6222 | Headless and Service `nats` |
 | leaf | 7422 | Headless and Service `nats` |
 | mqtt | 8883 | Headless and Service `nats` |
-| monitor | 8222 | Headless and `nats-server`. HTTP `/healthz?js-enabled-only=true` |
+| monitor | 8222 | Headless only. HTTP `/healthz?js-enabled-only=true` |
+
+Earlier operator versions had the client and monitor ports on a Service `nats-server`. The operator deletes that Service and ignores `spec.services.natsServer`.
 
 These ports are compiled into the NATS container env and into `server.conf`. `spec.ingresses.nats.*Port` does not change the in-cluster listeners. Those fields are used when registering the hub. The leaf advertise host:port uses the ingress leaf port when it is greater than 0.
 
@@ -208,26 +209,26 @@ If the Controller is not ready yet, NATS reconcile requeues. That is expected wh
 
 ### NATS certificates
 
-Checked independently. A missing Secret is generated; an existing Secret is left as-is.
+Checked independently. A missing Secret is generated. The operator issues a server certificate that it made again when its SANs differ from the list below, or when the CA Secret holds another CA. It never changes a CA, or a certificate that someone else made.
 
 | Secret | Role | Signed by |
 |---|---|---|
 | `nats-site-ca` | Site CA | self-signed when generated |
 | `default-nats-local-ca` | Local CA | self-signed when generated |
 | `nats-site-server` | Cluster and leaf TLS | `nats-site-ca` |
-| `nats-mqtt-server` | MQTT TLS | `default-nats-local-ca` |
+| `nats-mqtt-server` | Client and MQTT TLS | `default-nats-local-ca` |
 
 Common names: `iofog-nats` (site server), `iofog-nats-mqtt` (MQTT).
 
-SANs (same list for both server certs) include:
+SANs of both server certificates:
 
-- `nats-0.nats-headless`, `nats-1.nats-headless`, … for each replica
 - `*.nats-headless.<namespace>.svc.cluster.local`
 - `nats.<namespace>.svc.cluster.local`
-- `nats-server.<namespace>.svc.cluster.local`
 - the external address when known (LoadBalancer host of Service `nats`, or `ingresses.nats.address`)
 
-Server Secrets are annotated `datasance.com/nats-replicas`. If `spec.replicas.nats` changes, the operator deletes `nats-site-server` and `nats-mqtt-server` and recreates them so SANs match the new replica count. CA Secrets are not deleted.
+`nats-mqtt-server` also lists `localhost` and `127.0.0.1`, for clients in the hub pod.
+
+The wildcard covers every replica, so a change to `spec.replicas.nats` needs no new certificate.
 
 | Condition | Address used for SANs |
 |---|---|
@@ -235,7 +236,7 @@ Server Secrets are annotated `datasance.com/nats-replicas`. If `spec.replicas.na
 | `ingresses.nats.address` is set | that hostname |
 | neither | SANs are in-cluster names only; hub registration is skipped later if the address is still empty |
 
-Bring your own CA with the same secret names. Create the CA Secrets before reconcile. The operator signs a missing server cert with the CA already in the cluster and does not overwrite an existing Secret.
+Bring your own CA with the same secret names. Create the CA Secrets before reconcile. The operator signs a missing server cert with the CA already in the cluster. If you bring your own server certificates too, include the SANs above.
 
 | Volume | Mount |
 |---|---|
@@ -340,8 +341,7 @@ Router pod
 NATS pod nats-0 / nats-1
   server.conf     -> ports, JWT, JetStream, cluster routes, TLS paths
   Secrets         -> nats-site-server, nats-mqtt-server, creds, jetstream key
-  Service nats    -> 6222 / 7422 / 8883
-  Service nats-server -> 4222 / 8222
+  Service nats    -> 4222 / 6222 / 7422 / 8883
         |
         +--> GET /api/v3/nats/bootstrap (operator stores JWT and creds)
         +--> PUT /api/v3/nats/hub (host, ports)
