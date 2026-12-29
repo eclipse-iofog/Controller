@@ -26,7 +26,7 @@
       "version": "3.52.0"
     },
     {
-      "bom-ref": "pkg:github/Datasance/edgeops-console@v1.2.1",
+      "bom-ref": "pkg:github/Datasance/edgeops-console@v1.2.2",
       "description": "Built from its release tag by the Dockerfile (EDGEOPS_CONSOLE_VERSION) and served from the image. Its own dependencies are in its SBOM.",
       "licenses": [
         {
@@ -40,10 +40,10 @@
           "value": "image"
         }
       ],
-      "purl": "pkg:github/Datasance/edgeops-console@v1.2.1",
+      "purl": "pkg:github/Datasance/edgeops-console@v1.2.2",
       "scope": "required",
       "type": "application",
-      "version": "v1.2.1"
+      "version": "v1.2.2"
     },
     {
       "bom-ref": "pkg:npm/%40aws-sdk/client-secrets-manager@3.1156.0",
@@ -24180,7 +24180,7 @@
     {
       "dependsOn": [
         "pkg:generic/sqlite@3.52.0",
-        "pkg:github/Datasance/edgeops-console@v1.2.1",
+        "pkg:github/Datasance/edgeops-console@v1.2.2",
         "pkg:npm/%40aws-sdk/client-secrets-manager@3.1156.0",
         "pkg:npm/%40aws-sdk/core@3.978.5",
         "pkg:npm/%40aws-sdk/credential-provider-env@3.972.76",
@@ -24749,7 +24749,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:5c64cde2-3dd2-517d-9713-7a85fcc901d1",
+  "serialNumber": "urn:uuid:d6fd67c2-b449-55e3-9681-f81b857cba5d",
   "specVersion": "1.6",
   "version": 1
 }

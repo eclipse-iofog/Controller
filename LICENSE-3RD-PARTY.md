@@ -16,7 +16,7 @@ Standard SPDX identifier. Module copies of this license are included under their
 
 Components:
 
-- edgeops-console@v1.2.1 (EPL-2.0)
+- edgeops-console@v1.2.2 (EPL-2.0)
 
 Standard SPDX identifier. Module copies of this license are included under their own text when the module ships a LICENSE file.
 

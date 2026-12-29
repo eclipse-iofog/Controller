@@ -23,7 +23,7 @@ Required 534, optional 438, excluded 0.
 | Component | Version | License | Where |
 | --- | --- | --- | --- |
 | SQLite | 3.52.0 | blessing | npm |
-| edgeops-console | v1.2.1 | EPL-2.0 | image |
+| edgeops-console | v1.2.2 | EPL-2.0 | image |
 | @aws-sdk/client-secrets-manager | 3.1156.0 | Apache-2.0 | npm |
 | @aws-sdk/core | 3.978.5 | Apache-2.0 | npm |
 | @aws-sdk/credential-provider-env | 3.972.76 | Apache-2.0 | npm |

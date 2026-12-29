@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/f4a8ea601e7ae7c345fa9e30e4ac2f895509372894a099270a08cd112525a6d6",
+  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/85898f4a0c11eb099d9f9299d9839ef9abf5bc73fde3fef015012da97310edc6",
   "hasExtractedLicensingInfos": [
     {
       "extractedText": "Copyright (c) 2015, Yahoo! Inc.  All rights reserved.\n\nRedistribution and use of this software in source and binary forms,\nwith or without modification, are permitted provided that the following\nconditions are met:\n\n* Redistributions of source code must retain the above\n  copyright notice, this list of conditions and the\n  following disclaimer.\n\n* Redistributions in binary form must reproduce the above\n  copyright notice, this list of conditions and the\n  following disclaimer in the documentation and/or other\n  materials provided with the distribution.\n\n* Neither the name of Yahoo! Inc. nor the names of its\n  contributors may be used to endorse or promote products\n  derived from this software without specific prior\n  written permission of Yahoo! Inc.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS\nIS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED\nTO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A\nPARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\nAuthors: Nera Liu <neraliu@yahoo-inc.com>\n         Adonis Fung <adon@yahoo-inc.com>\n         Albert Yu <albertyu@yahoo-inc.com>\n",
@@ -53,14 +53,14 @@
       "versionInfo": "3.52.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-github-Datasance-edgeops-console-v1.2.1",
+      "SPDXID": "SPDXRef-pkg-github-Datasance-edgeops-console-v1.2.2",
       "copyrightText": "NOASSERTION",
       "description": "Built from its release tag by the Dockerfile (EDGEOPS_CONSOLE_VERSION) and served from the image. Its own dependencies are in its SBOM.",
       "downloadLocation": "NOASSERTION",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:github/Datasance/edgeops-console@v1.2.1",
+          "referenceLocator": "pkg:github/Datasance/edgeops-console@v1.2.2",
           "referenceType": "purl"
         }
       ],
@@ -68,7 +68,7 @@
       "licenseConcluded": "EPL-2.0",
       "licenseDeclared": "EPL-2.0",
       "name": "edgeops-console",
-      "versionInfo": "v1.2.1"
+      "versionInfo": "v1.2.2"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm--40aws-sdk-client-secrets-manager-3.1156.0",
@@ -22763,7 +22763,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-github-Datasance-edgeops-console-v1.2.1",
+      "relatedSpdxElement": "SPDXRef-pkg-github-Datasance-edgeops-console-v1.2.2",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
