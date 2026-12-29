@@ -48,8 +48,8 @@ describe('schema version chain (mysql)', function () {
     expect(statements).to.deep.equal(LARGE_COLUMNS.map(([table, column, nullable]) =>
       `ALTER TABLE ${table} MODIFY COLUMN ${column} LONGTEXT${nullable ? '' : ' NOT NULL'};`
     ))
-    expect(migrationVersion).to.equal('3.9.7.2')
-    expect(seederVersion).to.equal('3.9.7.2')
+    expect(migrationVersion).to.equal('3.9.7.3')
+    expect(seederVersion).to.equal('3.9.7.3')
   })
 
   /**
