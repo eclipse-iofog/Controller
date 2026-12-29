@@ -8,6 +8,10 @@ path when `schema_version` is unset and `untilVersion` is not provided. `SchemaV
 has one row for 3.9.4 and one for each later version. Baseline files do not create
 hardware-inventory tables, architecture HAL/BLE foreign keys, or HAL/RESTBlue catalog rows.
 
+The baseline, 3.9.0 and 3.9.4 files for MySQL have `TEXT` columns with `DEFAULT ''`, which MySQL refuses in its default strict
+mode. The runner repeats such a statement without strict mode, and MySQL gives the column the default `NULL`. MariaDB accepts the
+statement and keeps `''`. Do not use a default on a `TEXT` column in a new file.
+
 Do **not** edit the baseline files to add later changes. Add a new version instead; a fresh
 install picks it up after the baseline.
 
