@@ -27,6 +27,7 @@
 - Embedded **EdgeOps Console** default **v1.2.0 → v1.2.1**, which ships `parse5` 8.1.1 for GHSA-wp8c-jm64-5g84.
 - **Test and development tools** — overrides bring `glob` to 14.0.9 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) and `minimatch` to 11.0.28 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) in `mocha`, `nyc` and `js-beautify`. The `snyk` CLI still bundles `semver` 7.5.2 (GHSA-rfgr-cjwv-66j6), and no fixed `snyk` release exists. These are development dependencies, which the image does not install.
 - **Base images** — digest pins refreshed for `node:24-bookworm` (console-builder and builder) and `ubi9/nodejs-24-minimal`.
+- **Database TLS settings** — `DB_USE_SSL` and `DB_SSL_CA` apply to the database in `DB_PROVIDER` and override the configuration file. An empty variable is ignored. With `DB_USE_SSL=true`, Controller does not start if the server has no TLS. With `DB_SSL_CA`, it does not start if the certificate of the server is not from this CA or, for PostgreSQL, does not match the host name in `DB_HOST`. Use a name there and not an IP address.
 - **Image tag `latest`** — a pre-release, such as `v3.9.5-rc.1`, no longer moves the `latest` tag. Only a release does.
 
 ### Fixed
@@ -62,6 +63,7 @@
 - **NATS health check** — the health check of the NATS microservice calls `/healthz?js-enabled-only=true`, as the Kubernetes probes do. The full check reported a working server as unhealthy when it restarted within an hour after an application with streams was deleted. The new check no longer reports problems with single streams, consumers or the JetStream leader. The change itself does not recreate NATS containers. Where Docker or Podman runs the check, it applies from the next time the container is created.
 - **Container image build** — the `Dockerfile` installs `shadow-utils` with `-y`. Without it, the build waited for a confirmation and never finished.
 - **Configuration docs** — `docs/controller-config.md` and the `config.yaml` comments now show the real defaults: `vault.basePath` is `iofog/$namespace/secrets` and `otel.serviceName` is `iofog-controller`. They said `pot/$namespace/secrets` and `pot-controller`. The external OIDC examples use the client ID `controller`, the value the Controller falls back to. Behaviour is unchanged.
+- **Login to MySQL without TLS** — with v3.9.7-rc.5, Controller could not log in to MySQL 8 after a restart of the MySQL server when the connection has no TLS and the user has `caching_sha2_password`, the default login method. Requests got status 500, and a new Controller stopped with `Initialization failed`. `mysql2` no longer accepts the RSA key of the server without TLS unless this is allowed. Controller allows it again, as in v3.9.6, and writes a warning at the start when the connection has no TLS. Set `database.mysql.allowPublicKeyRetrieval` (`DB_ALLOW_PUBLIC_KEY_RETRIEVAL`) to `false` to refuse it. Use TLS with the CA of the server where others can reach the network path.
 
 ## [v3.9.6]
 

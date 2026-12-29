@@ -19,7 +19,7 @@ The file that is loaded is `CONFIG_PATH`, or `src/config/config.yaml` when that 
 3. `true`, `false`, `1`, and `0` become booleans. Any other numeric string becomes a number. Everything else stays a string. Because `1` and `0` are booleans, do not use them for a count or a port.
 4. OpenTelemetry is the exception. `OTEL_*` and `ENABLE_TELEMETRY` are not applied as overrides. If the variable is already set, it stays. If it is unset and the YAML value exists, Controller copies the YAML value into the process environment for the SDK.
 
-`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_USE_SSL`, and `DB_SSL_CA` are not fixed paths. They write `database.<provider>.<field>`, where `<provider>` is `database.provider` (`sqlite`, `mysql`, or `postgres`). Set `DB_PROVIDER` to the same provider. On the default file that provider is `sqlite`, so `DB_NAME` updates `database.sqlite.databaseName`.
+`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_USE_SSL`, and `DB_SSL_CA` are not fixed paths. They write `database.<provider>.<field>`, where `<provider>` is `DB_PROVIDER`, or `database.provider` in the file when `DB_PROVIDER` is not set (`sqlite`, `mysql`, or `postgres`). With `DB_PROVIDER=mysql`, `DB_USE_SSL` sets `database.mysql.useSSL`. An empty variable is ignored. With `DB_SSL_CA` and PostgreSQL, use a host name in `DB_HOST` and not an IP address, because Controller compares it with the certificate.
 
 ## Application
 
@@ -206,7 +206,7 @@ These YAML keys have no environment variable:
 |---|---|---|
 | `database.provider` | `sqlite` | `DB_PROVIDER` |
 
-`DB_PROVIDER` is `sqlite`, `mysql`, or `postgres`. The six variables below land on that provider's section.
+`DB_PROVIDER` is `sqlite`, `mysql`, or `postgres`. The seven variables below land on that provider's section.
 
 | Environment variable | Field under `database.<provider>` | MySQL / Postgres comment in the file |
 |---|---|---|
@@ -219,6 +219,12 @@ These YAML keys have no environment variable:
 | `DB_SSL_CA` | `sslCA` | empty. Base64 CA |
 
 MySQL and Postgres `host`, `port`, `username`, `password`, `databaseName`, `useSSL`, and `sslCA` are commented out, so they exist only after you uncomment them or set `DB_*`. Pool sizes are active and have no environment variable.
+
+| YAML | Default | Environment variable |
+|---|---|---|
+| `database.mysql.allowPublicKeyRetrieval` | `true` | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` |
+
+A MySQL user with `caching_sha2_password`, the default since MySQL 8.0, or `sha256_password` logs in without TLS with an RSA public key that the server sends. Someone who controls the network path can send their own key and learn the password. Use TLS with `sslCA` to prevent this. For MySQL, Controller accepts every certificate from that CA and does not check the host name, so use a CA of your own. When `database.mysql.allowPublicKeyRetrieval` is `false`, Controller refuses such a login: without TLS, a user with `caching_sha2_password` can then log in only while the server still has the user in its cache, which it loses at a restart. MariaDB does not use these methods by default.
 
 | YAML | Default |
 |---|---|

@@ -125,6 +125,7 @@ database:
   #   databaseName: ""   # MySQL database name
   #   useSSL: false       # Use SSL for MySQL connection
   #   sslCA: ""           # MySQL SSL CA in base64 encoded string
+  #   allowPublicKeyRetrieval: true  # Without SSL, accept the RSA key that the server sends for the login (DB_ALLOW_PUBLIC_KEY_RETRIEVAL)
   postgres:
     pool:
       max: 10
