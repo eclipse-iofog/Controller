@@ -180,6 +180,13 @@ describe('Router Service', () => {
       return expect(MicroservicePortManager.create).to.have.been.calledWith(mappingData, transaction)
     })
 
+    it('should bind the local AMQP listener to loopback and keep the TLS listeners on all interfaces', async () => {
+      await $subject
+      const cfg = JSON.parse(MicroserviceManager.create.firstCall.args[0].config)
+      expect(cfg.listeners[`${uuid}-amqp`].host).to.equal('127.0.0.1')
+      expect(cfg.listeners[`${uuid}-amqps`].host).to.equal('0.0.0.0')
+    })
+
 
     context('Messaging port not specified', () => {
       def('fogData', () => ({...fogData, messagingPort: undefined}))
