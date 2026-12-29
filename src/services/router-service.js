@@ -535,9 +535,11 @@ async function _getRouterMicroserviceConfig (isEdge, uuid, messagingPort, interR
   addSslProfileFromSecret(`router-local-server-${fog.name}`, localServerSecret)
   addSslProfileFromSecret(`router-local-agent-${fog.name}`, localAgentSecret)
 
-  // Add default AMQP listener (internal)
+  // Add default AMQP listener (internal).
+  // Router-local listener used by the wrapper in the same container; documented as
+  // router-local and not published, so bind it to loopback rather than all interfaces.
   config.listeners[`${uuid}-amqp`] = {
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     name: `${uuid}-amqp`,
     port: 5672,
     role: 'normal'
