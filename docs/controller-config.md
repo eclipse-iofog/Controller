@@ -220,6 +220,12 @@ These YAML keys have no environment variable:
 
 MySQL and Postgres `host`, `port`, `username`, `password`, `databaseName`, `useSSL`, and `sslCA` are commented out, so they exist only after you uncomment them or set `DB_*`. Pool sizes are active and have no environment variable.
 
+| YAML | Default | Environment variable |
+|---|---|---|
+| `database.mysql.allowPublicKeyRetrieval` | `true` | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` |
+
+A MySQL user with `caching_sha2_password`, the default since MySQL 8.0, or `sha256_password` logs in without TLS with an RSA public key that the server sends. Someone who controls the network path can send their own key and learn the password. Use TLS with `sslCA` to prevent this. For MySQL, Controller accepts every certificate from that CA and does not check the host name, so use a CA of your own. When `database.mysql.allowPublicKeyRetrieval` is `false`, Controller refuses such a login: without TLS, a user with `caching_sha2_password` can then log in only while the server still has the user in its cache, which it loses at a restart. MariaDB does not use these methods by default.
+
 | YAML | Default |
 |---|---|
 | `database.mysql.pool.max` | `10` |
