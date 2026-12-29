@@ -48,8 +48,63 @@ describe('schema version chain (mysql)', function () {
     expect(statements).to.deep.equal(LARGE_COLUMNS.map(([table, column, nullable]) =>
       `ALTER TABLE ${table} MODIFY COLUMN ${column} LONGTEXT${nullable ? '' : ' NOT NULL'};`
     ))
-    expect(migrationVersion).to.equal('3.9.7.2')
-    expect(seederVersion).to.equal('3.9.7.2')
+    expect(migrationVersion).to.equal('3.9.7.3')
+    expect(seederVersion).to.equal('3.9.7.3')
+  })
+
+  function databaseThatRefusesDefault (statements, codeWithoutStrict) {
+    let strict = true
+    return {
+      transaction: (work) => work('transaction'),
+      async query (sql, options = {}) {
+        statements.push([sql, options.transaction])
+        if (sql.includes("REPLACE(@@SESSION.sql_mode")) {
+          strict = false
+        } else if (sql === 'SET SESSION sql_mode = @controller_sql_mode') {
+          strict = true
+        } else if (sql.includes("DEFAULT ''") && (strict || codeWithoutStrict)) {
+          throw Object.assign(new Error('refused'), {
+            parent: { code: strict ? 'ER_BLOB_CANT_HAVE_DEFAULT' : codeWithoutStrict, message: 'refused' }
+          })
+        }
+        return [[]]
+      }
+    }
+  }
+
+  it('repeats only a statement with a TEXT default without strict mode, on one connection', async () => {
+    const statements = []
+    const db = databaseThatRefusesDefault(statements)
+
+    await provider.applyMysqlStatements(db, "CREATE TABLE a (t TEXT DEFAULT ''); CREATE TABLE b (t TEXT);")
+
+    expect(statements.map(([sql, transaction]) => [sql.split('(')[0].trim(), transaction])).to.deep.equal([
+      ['CREATE TABLE a', undefined],
+      ['SET @controller_sql_mode = @@SESSION.sql_mode', 'transaction'],
+      ['SET SESSION sql_mode = REPLACE', 'transaction'],
+      ['CREATE TABLE a', 'transaction'],
+      ['SET SESSION sql_mode = @controller_sql_mode', 'transaction'],
+      ['CREATE TABLE b', undefined]
+    ])
+  })
+
+  it('sets the mode back and reports the error when the repeated statement fails', async () => {
+    const statements = []
+    const db = databaseThatRefusesDefault(statements, 'ER_OTHER')
+
+    const error = await provider.applyMysqlStatements(db, "CREATE TABLE a (t TEXT DEFAULT '');").then(() => null, (err) => err)
+
+    expect(error.parent.code).to.equal('ER_OTHER')
+    expect(statements.at(-1)).to.deep.equal(['SET SESSION sql_mode = @controller_sql_mode', 'transaction'])
+  })
+
+  it('ignores a column that a stopped migration has already added', async () => {
+    const statements = []
+    const db = databaseThatRefusesDefault(statements, 'ER_DUP_FIELDNAME')
+
+    await provider.applyMysqlStatements(db, "ALTER TABLE a ADD COLUMN t TEXT DEFAULT ''; CREATE TABLE b (t TEXT);")
+
+    expect(statements.at(-1)[0]).to.equal('CREATE TABLE b (t TEXT);')
   })
 
   /**
@@ -102,6 +157,36 @@ describe('schema version chain (mysql)', function () {
     }
 
     const expectedColumns = (type) => LARGE_COLUMNS.map(([table, column, nullable]) => [table, column, type, nullable])
+
+    async function readMode () {
+      const [row] = await sequelize.query('SELECT @@SESSION.sql_mode AS mode', { type: Sequelize.QueryTypes.SELECT })
+      return row.mode
+    }
+
+    it('a new installation and an upgrade from 3.8.0 have the same column in strict mode', async () => {
+      const mode = await readMode()
+      expect(mode).to.include('STRICT_TRANS_TABLES')
+      const readColumn = async () => {
+        const [row] = await sequelize.query('SHOW COLUMNS FROM MicroserviceStatuses LIKE \'image_pull_status\'',
+          { type: Sequelize.QueryTypes.SELECT })
+        return [row.Type, row.Null]
+      }
+
+      await provider.runVersionChainMySQL(sequelize)
+      expect(await readColumn()).to.deep.equal(['text', 'YES'])
+      expect(await readMode()).to.equal(mode)
+
+      await admin.query(`DROP DATABASE ${database}`)
+      await admin.query(`CREATE DATABASE ${database}`)
+      await sequelize.query(`USE ${database}`)
+      await provider.runVersionChainMySQL(sequelize, { untilVersion: '3.8.0' })
+      await provider.runVersionChainMySQL(sequelize)
+      // As if Controller had stopped right after the column was added
+      await sequelize.query("DELETE FROM SchemaVersion WHERE migration_version LIKE '3.9.4%' OR migration_version LIKE '3.9.7%'")
+      await provider.runVersionChainMySQL(sequelize)
+      expect(await readColumn()).to.deep.equal(['text', 'YES'])
+      expect(await readMode()).to.equal(mode)
+    })
 
     it('a config map that did not fit can be saved after the upgrade, and keeps its content', async () => {
       const ConfigMap = require('../../../src/data/models/configMap')(sequelize, Sequelize.DataTypes)

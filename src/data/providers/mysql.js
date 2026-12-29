@@ -22,6 +22,13 @@ class MySqlDatabaseProvider extends DatabaseProvider {
       connectTimeout: 10000
     }
 
+    // A user with caching_sha2_password (the default since MySQL 8.0) or sha256_password can log in
+    // without TLS only with the RSA public key of the server. mysql2 asks the server for it only
+    // when this is set. A value that is not a boolean refuses it.
+    const retrievalKey = 'database.mysql.allowPublicKeyRetrieval'
+    const allowPublicKeyRetrieval = config.getBoolean(retrievalKey, [undefined, null, ''].includes(config.get(retrievalKey)))
+    connectionOptions.allowPublicKeyRetrieval = allowPublicKeyRetrieval
+
     // Configure SSL if enabled
     const useSSL = config.getBoolean('database.mysql.useSSL', false)
     if (useSSL) {
@@ -46,7 +53,8 @@ class MySqlDatabaseProvider extends DatabaseProvider {
       password: connectionOptions.password,
       database: connectionOptions.database,
       dialectOptions: {
-        connectTimeout: connectionOptions.connectTimeout
+        connectTimeout: connectionOptions.connectTimeout,
+        allowPublicKeyRetrieval
       },
       pool: {
         max: poolConfig.max != null ? poolConfig.max : 10,
@@ -73,7 +81,11 @@ class MySqlDatabaseProvider extends DatabaseProvider {
     this.connectionOptions = connectionOptions
   }
 
-  async initDB () {
+  async initDB (isStart) {
+    if (isStart && !this.connectionOptions.ssl) {
+      logger.warn('The MySQL connection does not use TLS. Someone who controls the network path could read the data and, with some login methods, the password. Set database.mysql.useSSL and database.mysql.sslCA to protect it.')
+    }
+
     try {
       // First try to connect to the database directly
       const connection = await mysql.createConnection(this.connectionOptions)

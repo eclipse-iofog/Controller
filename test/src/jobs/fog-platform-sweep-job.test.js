@@ -207,6 +207,37 @@ describe('fog-platform-sweep-job', () => {
     })
   })
 
+  describe('shouldEnqueueFogSweep() for a router with the old address of the local listener', () => {
+    const configWith = (host) => ({ listeners: { 'fog-1-amqp': { name: 'fog-1-amqp', host, port: 5672 } } })
+
+    beforeEach(() => {
+      $sandbox.stub(FogPlatformSpecManager, 'getParsedSpec').resolves({
+        fogUuid: 'fog-1', generation: 1, spec: { routerMode: 'edge', natsMode: 'none' }
+      })
+      $sandbox.stub(FogPlatformStatusManager, 'getParsedStatus').resolves({ phase: 'Ready', observedGeneration: 1 })
+      $sandbox.stub(FogPlatformReconcileTaskManager, 'getEntity').returns({ findOne: $sandbox.stub().resolves(null) })
+      $sandbox.stub(RouterManager, 'findOne').resolves({ id: 7, iofogUuid: 'fog-1', isEdge: true })
+      $sandbox.stub(RouterConnectionManager, 'findOne').resolves(null)
+      $sandbox.stub(NatsInstanceManager, 'findByFog').resolves(null)
+      $sandbox.stub(FogManager, 'findOneWithTags').resolves({ uuid: 'fog-1', tags: [] })
+      $sandbox.stub(MicroservicesService, 'hasMissingNatsCaForFog').resolves(false)
+      $sandbox.stub(IofogService, '_getRouterMicroserviceConfig')
+    })
+
+    it('reconciles the agent until the current address is stored', async () => {
+      IofogService._getRouterMicroserviceConfig.resolves(configWith('0.0.0.0'))
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(true)
+
+      IofogService._getRouterMicroserviceConfig.resolves(configWith('127.0.0.1'))
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(false)
+    })
+
+    it('leaves an agent alone when its router has no stored config', async () => {
+      IofogService._getRouterMicroserviceConfig.rejects(new Error('Router microservice not found'))
+      expect(await FogPlatformSweepJob.shouldEnqueueFogSweep('fog-1', transaction)).to.equal(false)
+    })
+  })
+
   describe('shouldEnqueueServiceSweep()', () => {
     context('when an agent was set up before TLS on the NATS client port', () => {
       const spec = { routerMode: 'none', natsMode: 'leaf', host: '10.0.0.5' }

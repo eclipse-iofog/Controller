@@ -113,6 +113,7 @@ module.exports = {
   DB_SSL_CA: {
     path: (provider) => `database.${provider}.sslCA`
   },
+  DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'database.mysql.allowPublicKeyRetrieval',
 
   // Auth Configuration (OIDC — k8s-style; naming-map §13)
   AUTH_MODE: 'auth.mode',

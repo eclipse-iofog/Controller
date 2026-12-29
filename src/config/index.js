@@ -29,6 +29,9 @@ class Config {
       // Clear any existing configuration
       nconf.reset()
 
+      // DB_PROVIDER overrides the provider of the file
+      const databaseProvider = process.env.DB_PROVIDER || (this.config.database || {}).provider || 'sqlite'
+
       // First set environment variables
       nconf.env({
         separator: '_',
@@ -46,9 +49,12 @@ class Config {
 
           // Handle database configuration
           if (typeof mapping === 'object' && mapping.path) {
-            const provider = this.get('database.provider', 'sqlite')
+            // An empty variable does not replace the value of the file
+            if (obj.value === '') {
+              return null
+            }
             return {
-              key: mapping.path(provider),
+              key: mapping.path(databaseProvider),
               value: this.parseEnvValue(obj.value)
             }
           }

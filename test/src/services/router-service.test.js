@@ -406,6 +406,52 @@ describe('Router Service', () => {
       const updatedConfig = JSON.parse(MicroserviceManager.update.firstCall.args[1].config)
       expect(updatedConfig.connectors).to.not.have.property('old-upstream')
     })
+
+    context('when only the address of a listener is different', () => {
+      def('router', () => ({ ...router, messagingPort: 5671 }))
+
+      async function updateStoredConfig (change) {
+        const config = await RouterService.buildFreshRouterMicroserviceConfig(routerID, containerEngine, transaction)
+        change(config)
+        MicroserviceManager.findOne.resolves({
+          id: 1,
+          uuid: 'routerMsvcUuid',
+          iofogUuid: router.iofogUuid,
+          catalogItemId: routerCatalogItem.id,
+          config: JSON.stringify(config)
+        })
+        MicroserviceManager.update.resetHistory()
+        await RouterService.updateConfig(routerID, containerEngine, transaction)
+        return MicroserviceManager.update.getCalls().map((call) => call.args[1])
+      }
+
+      beforeEach(() => {
+        $sandbox.stub(MicroservicePortManager, 'create').resolves()
+      })
+
+      it('stores the current address and asks for one rebuild', async () => {
+        const updates = await updateStoredConfig((config) => {
+          config.listeners[`${router.iofogUuid}-amqp`].host = '0.0.0.0'
+        })
+
+        expect(JSON.parse(updates[0].config).listeners[`${router.iofogUuid}-amqp`].host).to.equal('127.0.0.1')
+        expect(updates.filter((update) => update.rebuild)).to.have.length(1)
+        expect(ChangeTrackingService.update).to.have.been.calledWith(
+          router.iofogUuid, ChangeTrackingService.events.microserviceList, transaction)
+      })
+
+      it('asks for no rebuild when the stored config is current', async () => {
+        expect(await updateStoredConfig(() => {})).to.eql([])
+      })
+
+      it('asks for no rebuild when the listeners are stored in another order', async () => {
+        const updates = await updateStoredConfig((config) => {
+          config.listeners = Object.fromEntries(Object.entries(config.listeners).reverse())
+        })
+
+        expect(updates.filter((update) => update.rebuild)).to.eql([])
+      })
+    })
   })
 
   describe('.updateRouter', () => {
