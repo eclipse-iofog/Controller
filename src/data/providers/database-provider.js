@@ -549,7 +549,7 @@ class DatabaseProvider {
       }
       const query = raw + ';'
       try {
-        await db.query(query)
+        await this.applyMysqlStatement(db, query)
       } catch (err) {
         const errorToCheck = err.parent || err
         if (errorToCheck.code === '25P02') {
@@ -562,6 +562,36 @@ class DatabaseProvider {
         }
       }
     }
+  }
+
+  async applyMysqlStatement (db, query) {
+    try {
+      await db.query(query)
+    } catch (err) {
+      if ((err.parent || err).code !== 'ER_BLOB_CANT_HAVE_DEFAULT') {
+        throw err
+      }
+      await this.applyMysqlStatementWithoutStrictMode(db, query)
+    }
+  }
+
+  /**
+   * Released scripts have TEXT columns with an empty default. In its default strict mode, MySQL
+   * refuses them. Without it, MySQL creates the column with the default NULL. MariaDB accepts them.
+   * The transaction keeps the three statements on one connection, whose mode is then set back.
+   */
+  async applyMysqlStatementWithoutStrictMode (db, query) {
+    await db.transaction(async (transaction) => {
+      await db.query('SET @controller_sql_mode = @@SESSION.sql_mode', { transaction })
+      // TRADITIONAL includes the strict modes
+      await db.query(`SET SESSION sql_mode = REPLACE(REPLACE(REPLACE(@@SESSION.sql_mode,
+        'STRICT_TRANS_TABLES', ''), 'STRICT_ALL_TABLES', ''), 'TRADITIONAL', '')`, { transaction })
+      try {
+        await db.query(query, { transaction })
+      } finally {
+        await db.query('SET SESSION sql_mode = @controller_sql_mode', { transaction })
+      }
+    })
   }
 
   async applyMysqlMigrationIfNeeded (db, version) {
