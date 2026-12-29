@@ -348,9 +348,9 @@ function _listenersChanged (currentListeners, newListeners) {
     return true
   }
 
-  // Compare only port property
+  // A running router opens its listeners only at start, so a new port or address needs a rebuild
   for (const currentListener of currentArray) {
-    const matchingListener = newArray.find(l => l.port === currentListener.port)
+    const matchingListener = newArray.find(l => l.port === currentListener.port && l.host === currentListener.host)
     if (!matchingListener) {
       return true
     }

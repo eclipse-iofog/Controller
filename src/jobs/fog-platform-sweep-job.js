@@ -340,6 +340,25 @@ async function hasMissingServiceBridges (fogUuid, parsedSpec, transaction) {
   return false
 }
 
+/**
+ * Earlier releases store the local AMQP listener of a router with the address 0.0.0.0. The migration changes
+ * it once, but an earlier release can store it again after a rollback. A reconcile stores the current address.
+ */
+async function hasOldLocalListenerAddress (fogUuid, parsedSpec, transaction) {
+  if (parsedSpec.spec.routerMode === 'none') {
+    return false
+  }
+
+  let routerConfig
+  try {
+    routerConfig = await IofogService._getRouterMicroserviceConfig(fogUuid, transaction)
+  } catch (error) {
+    return false
+  }
+
+  return routerConfig?.listeners?.[`${fogUuid}-amqp`]?.host === '0.0.0.0'
+}
+
 /** True until the agent's NATS certificate and its microservices have what TLS on the client port needs. */
 async function hasNatsTlsDrift (fogUuid, parsedSpec, transaction) {
   if (parsedSpec.spec.natsMode !== 'none') {
@@ -427,6 +446,10 @@ async function shouldEnqueueFogSweepInternal (fogUuid, transaction) {
   }
 
   if (await hasMissingServiceBridges(fogUuid, parsedSpec, transaction)) {
+    return !(await hasActiveFogTask(fogUuid, transaction))
+  }
+
+  if (await hasOldLocalListenerAddress(fogUuid, parsedSpec, transaction)) {
     return !(await hasActiveFogTask(fogUuid, transaction))
   }
 
