@@ -1658,7 +1658,7 @@ THE SOFTWARE.
 
 Components:
 
-- @grpc/grpc-js@1.14.5 (Apache-2.0)
+- @grpc/grpc-js@1.14.6 (Apache-2.0)
 - @grpc/proto-loader@0.8.1 (Apache-2.0)
 - @kubernetes/client-node@1.4.0 (Apache-2.0)
 - detect-libc@2.1.2 (Apache-2.0)
@@ -2173,7 +2173,7 @@ Components:
 - path-scurry@3.0.3 (BlueOak-1.0.0)
 - rimraf@6.1.3 (BlueOak-1.0.0)
 - spawn-wrap@3.0.0 (BlueOak-1.0.0)
-- tar@8.1.9 (BlueOak-1.0.0)
+- tar@8.2.3 (BlueOak-1.0.0)
 
 ```
 # Blue Oak Model License
@@ -13219,7 +13219,7 @@ THE SOFTWARE.
 
 Components:
 
-- js-yaml@4.3.2 (MIT)
+- js-yaml@4.3.3 (MIT)
 
 ```
 (The MIT License)
@@ -19490,7 +19490,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 Components:
 
-- ws@8.23.3 (MIT)
+- ws@8.23.4 (MIT)
 
 ```
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>

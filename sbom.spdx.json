@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/85898f4a0c11eb099d9f9299d9839ef9abf5bc73fde3fef015012da97310edc6",
+  "documentNamespace": "https://github.com/eclipse-iofog/Controller/sbom/6a26b3111b6ba173e117140cb4f08327c1bb2159695953dba553e908ea179e01",
   "hasExtractedLicensingInfos": [
     {
       "extractedText": "Copyright (c) 2015, Yahoo! Inc.  All rights reserved.\n\nRedistribution and use of this software in source and binary forms,\nwith or without modification, are permitted provided that the following\nconditions are met:\n\n* Redistributions of source code must retain the above\n  copyright notice, this list of conditions and the\n  following disclaimer.\n\n* Redistributions in binary form must reproduce the above\n  copyright notice, this list of conditions and the\n  following disclaimer in the documentation and/or other\n  materials provided with the distribution.\n\n* Neither the name of Yahoo! Inc. nor the names of its\n  contributors may be used to endorse or promote products\n  derived from this software without specific prior\n  written permission of Yahoo! Inc.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS\nIS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED\nTO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A\nPARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\nAuthors: Nera Liu <neraliu@yahoo-inc.com>\n         Adonis Fung <adon@yahoo-inc.com>\n         Albert Yu <albertyu@yahoo-inc.com>\n",
@@ -1405,11 +1405,11 @@
       "versionInfo": "7.2.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm--40grpc-grpc-js-1.14.5",
+      "SPDXID": "SPDXRef-pkg-npm--40grpc-grpc-js-1.14.6",
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "ed564cf9255d11c514a9241e348df333c42cfc18502999dd3e8da1e5591890033c233d302486bc98a5797a4406a86f1452c9e443434cc48c709081d8be3d2a3b"
+          "checksumValue": "4a00bf077fd567c953c8e6780b093a7f5b245a19a43406957e25fdd2a779bb5ad15c62a4d7fffc15350437d1af394abbadf588a806240370a8cae998569392ea"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -1417,7 +1417,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/%40grpc/grpc-js@1.14.5",
+          "referenceLocator": "pkg:npm/%40grpc/grpc-js@1.14.6",
           "referenceType": "purl"
         }
       ],
@@ -1425,7 +1425,7 @@
       "licenseConcluded": "Apache-2.0",
       "licenseDeclared": "Apache-2.0",
       "name": "@grpc/grpc-js",
-      "versionInfo": "1.14.5"
+      "versionInfo": "1.14.6"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm--40grpc-proto-loader-0.8.1",
@@ -13213,11 +13213,11 @@
       "versionInfo": "4.0.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-js-yaml-4.3.2",
+      "SPDXID": "SPDXRef-pkg-npm-js-yaml-4.3.3",
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "48534ebd227e0e07fff409fdd38631f828129483c2908a5aa38aa8e7596979edb94c845e8dd1f7ae1478119306a0dc77fd33f73bec335ae893165e2ca9b96dcc"
+          "checksumValue": "05af2a0ac357c6f7e7189c84c5bab0b2d9f9205c2af170b61e4cd69896acb6d0f2d01fb00cf859e827f0712a5251c8230a189cf1504f406d32ba6161a1f4f4ad"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -13225,7 +13225,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/js-yaml@4.3.2",
+          "referenceLocator": "pkg:npm/js-yaml@4.3.3",
           "referenceType": "purl"
         }
       ],
@@ -13233,7 +13233,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "js-yaml",
-      "versionInfo": "4.3.2"
+      "versionInfo": "4.3.3"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-jsep-1.4.0",
@@ -20226,11 +20226,11 @@
       "versionInfo": "3.2.0"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-tar-8.1.9",
+      "SPDXID": "SPDXRef-pkg-npm-tar-8.2.3",
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "3e5cacb396e85584718f3e8c24a5ac12f5dd0ac207a8885e63f13f66a6cd21bb0f861d08048bdfba69d21f38de653ded355de4e7edfbf98479b06a058bd64806"
+          "checksumValue": "c1ef8a97d09ec16ed429f5b2b9c6c6d11693335f6902ba3257b9dbd7efe75b7f6bbf4e2b8f745ed3c20076c4800b11836d02d66f04c3b93a164f49d65491c179"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -20238,7 +20238,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/tar@8.1.9",
+          "referenceLocator": "pkg:npm/tar@8.2.3",
           "referenceType": "purl"
         }
       ],
@@ -20246,7 +20246,7 @@
       "licenseConcluded": "BlueOak-1.0.0",
       "licenseDeclared": "BlueOak-1.0.0",
       "name": "tar",
-      "versionInfo": "8.1.9"
+      "versionInfo": "8.2.3"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-teex-1.0.1",
@@ -21784,11 +21784,11 @@
       "versionInfo": "3.0.3"
     },
     {
-      "SPDXID": "SPDXRef-pkg-npm-ws-8.23.3",
+      "SPDXID": "SPDXRef-pkg-npm-ws-8.23.4",
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "7b355824f09e82608a0474fad35c4c44298490f21f92938fc038db02daea1b6253625e41949802e44503a07442abcd6848ca2a0344ebd12e299ecd71b4bf8f4a"
+          "checksumValue": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -21796,7 +21796,7 @@
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:npm/ws@8.23.3",
+          "referenceLocator": "pkg:npm/ws@8.23.4",
           "referenceType": "purl"
         }
       ],
@@ -21804,7 +21804,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "name": "ws",
-      "versionInfo": "8.23.3"
+      "versionInfo": "8.23.4"
     },
     {
       "SPDXID": "SPDXRef-pkg-npm-wsl-utils-1.0.1",
@@ -22958,7 +22958,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm--40grpc-grpc-js-1.14.5",
+      "relatedSpdxElement": "SPDXRef-pkg-npm--40grpc-grpc-js-1.14.6",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -24343,7 +24343,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-js-yaml-4.3.2",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-js-yaml-4.3.3",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -25173,7 +25173,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-tar-8.1.9",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-tar-8.2.3",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
@@ -25368,7 +25368,7 @@
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
     {
-      "relatedSpdxElement": "SPDXRef-pkg-npm-ws-8.23.3",
+      "relatedSpdxElement": "SPDXRef-pkg-npm-ws-8.23.4",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-pkg-npm-controller"
     },
