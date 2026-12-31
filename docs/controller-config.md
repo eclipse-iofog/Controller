@@ -19,7 +19,7 @@ The file that is loaded is `CONFIG_PATH`, or `src/config/config.yaml` when that 
 3. `true`, `false`, `1`, and `0` become booleans. Any other numeric string becomes a number. Everything else stays a string. Because `1` and `0` are booleans, do not use them for a count or a port.
 4. OpenTelemetry is the exception. `OTEL_*` and `ENABLE_TELEMETRY` are not applied as overrides. If the variable is already set, it stays. If it is unset and the YAML value exists, Controller copies the YAML value into the process environment for the SDK.
 
-`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_USE_SSL`, and `DB_SSL_CA` are not fixed paths. They write `database.<provider>.<field>`, where `<provider>` is `DB_PROVIDER`, or `database.provider` in the file when `DB_PROVIDER` is not set (`sqlite`, `mysql`, or `postgres`). With `DB_PROVIDER=mysql`, `DB_USE_SSL` sets `database.mysql.useSSL`. An empty variable is ignored. With `DB_SSL_CA` and PostgreSQL, use a host name in `DB_HOST` and not an IP address, because Controller compares it with the certificate.
+`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_USE_SSL`, and `DB_SSL_CA` are not fixed paths. They write `database.<provider>.<field>`, where `<provider>` is `DB_PROVIDER`, or `database.provider` in the file when `DB_PROVIDER` is not set (`sqlite`, `mysql`, or `postgres`). With `DB_PROVIDER=mysql`, `DB_USE_SSL` sets `database.mysql.useSSL`. An empty variable is ignored. With `DB_SSL_CA` and PostgreSQL, the server certificate must contain the DNS name or IP address in `DB_HOST`.
 
 ## Application
 
