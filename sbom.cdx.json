@@ -1496,11 +1496,11 @@
       "version": "7.2.0"
     },
     {
-      "bom-ref": "pkg:npm/%40grpc/grpc-js@1.14.5",
+      "bom-ref": "pkg:npm/%40grpc/grpc-js@1.14.6",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ed564cf9255d11c514a9241e348df333c42cfc18502999dd3e8da1e5591890033c233d302486bc98a5797a4406a86f1452c9e443434cc48c709081d8be3d2a3b"
+          "content": "4a00bf077fd567c953c8e6780b093a7f5b245a19a43406957e25fdd2a779bb5ad15c62a4d7fffc15350437d1af394abbadf588a806240370a8cae998569392ea"
         }
       ],
       "licenses": [
@@ -1515,10 +1515,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/%40grpc/grpc-js@1.14.5",
+      "purl": "pkg:npm/%40grpc/grpc-js@1.14.6",
       "scope": "required",
       "type": "library",
-      "version": "1.14.5"
+      "version": "1.14.6"
     },
     {
       "bom-ref": "pkg:npm/%40grpc/proto-loader@0.8.1",
@@ -14336,11 +14336,11 @@
       "version": "4.0.0"
     },
     {
-      "bom-ref": "pkg:npm/js-yaml@4.3.2",
+      "bom-ref": "pkg:npm/js-yaml@4.3.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "48534ebd227e0e07fff409fdd38631f828129483c2908a5aa38aa8e7596979edb94c845e8dd1f7ae1478119306a0dc77fd33f73bec335ae893165e2ca9b96dcc"
+          "content": "05af2a0ac357c6f7e7189c84c5bab0b2d9f9205c2af170b61e4cd69896acb6d0f2d01fb00cf859e827f0712a5251c8230a189cf1504f406d32ba6161a1f4f4ad"
         }
       ],
       "licenses": [
@@ -14355,10 +14355,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/js-yaml@4.3.2",
+      "purl": "pkg:npm/js-yaml@4.3.3",
       "scope": "required",
       "type": "library",
-      "version": "4.3.2"
+      "version": "4.3.3"
     },
     {
       "bom-ref": "pkg:npm/jsep@1.4.0",
@@ -21963,11 +21963,11 @@
       "version": "3.2.0"
     },
     {
-      "bom-ref": "pkg:npm/tar@8.1.9",
+      "bom-ref": "pkg:npm/tar@8.2.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3e5cacb396e85584718f3e8c24a5ac12f5dd0ac207a8885e63f13f66a6cd21bb0f861d08048bdfba69d21f38de653ded355de4e7edfbf98479b06a058bd64806"
+          "content": "c1ef8a97d09ec16ed429f5b2b9c6c6d11693335f6902ba3257b9dbd7efe75b7f6bbf4e2b8f745ed3c20076c4800b11836d02d66f04c3b93a164f49d65491c179"
         }
       ],
       "licenses": [
@@ -21982,10 +21982,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/tar@8.1.9",
+      "purl": "pkg:npm/tar@8.2.3",
       "scope": "required",
       "type": "library",
-      "version": "8.1.9"
+      "version": "8.2.3"
     },
     {
       "bom-ref": "pkg:npm/teex@1.0.1",
@@ -23657,11 +23657,11 @@
       "version": "3.0.3"
     },
     {
-      "bom-ref": "pkg:npm/ws@8.23.3",
+      "bom-ref": "pkg:npm/ws@8.23.4",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7b355824f09e82608a0474fad35c4c44298490f21f92938fc038db02daea1b6253625e41949802e44503a07442abcd6848ca2a0344ebd12e299ecd71b4bf8f4a"
+          "content": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ],
       "licenses": [
@@ -23676,10 +23676,10 @@
           "value": "npm"
         }
       ],
-      "purl": "pkg:npm/ws@8.23.3",
+      "purl": "pkg:npm/ws@8.23.4",
       "scope": "required",
       "type": "library",
-      "version": "8.23.3"
+      "version": "8.23.4"
     },
     {
       "bom-ref": "pkg:npm/wsl-utils@1.0.1",
@@ -24219,7 +24219,7 @@
         "pkg:npm/%40emnapi/runtime@1.11.0",
         "pkg:npm/%40emnapi/wasi-threads@1.2.2",
         "pkg:npm/%40google-cloud/secret-manager@7.2.0",
-        "pkg:npm/%40grpc/grpc-js@1.14.5",
+        "pkg:npm/%40grpc/grpc-js@1.14.6",
         "pkg:npm/%40grpc/proto-loader@0.8.1",
         "pkg:npm/%40js-sdsl/ordered-map@4.4.2",
         "pkg:npm/%40jsep-plugin/assignment@1.3.0",
@@ -24496,7 +24496,7 @@
         "pkg:npm/jose@4.15.9",
         "pkg:npm/jose@6.2.3",
         "pkg:npm/jose@6.2.9",
-        "pkg:npm/js-yaml@4.3.2",
+        "pkg:npm/js-yaml@4.3.3",
         "pkg:npm/jsep@1.4.0",
         "pkg:npm/json-bigint@1.0.0",
         "pkg:npm/json-parse-better-errors@1.0.2",
@@ -24666,7 +24666,7 @@
         "pkg:npm/tar-fs@3.1.2",
         "pkg:npm/tar-stream@2.2.0",
         "pkg:npm/tar-stream@3.2.0",
-        "pkg:npm/tar@8.1.9",
+        "pkg:npm/tar@8.2.3",
         "pkg:npm/teex@1.0.1",
         "pkg:npm/text-decoder@1.2.7",
         "pkg:npm/thread-stream@3.2.0",
@@ -24701,7 +24701,7 @@
         "pkg:npm/wordwrapjs@5.1.1",
         "pkg:npm/wrap-ansi@7.0.0",
         "pkg:npm/wrappy@1.0.2",
-        "pkg:npm/ws@8.23.3",
+        "pkg:npm/ws@8.23.4",
         "pkg:npm/wsl-utils@1.0.1",
         "pkg:npm/xregexp@2.0.0",
         "pkg:npm/xss-clean@0.1.1",
@@ -24749,7 +24749,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:d6fd67c2-b449-55e3-9681-f81b857cba5d",
+  "serialNumber": "urn:uuid:67e629b5-f4c6-59a6-a372-7cf0f0bf78a5",
   "specVersion": "1.6",
   "version": 1
 }

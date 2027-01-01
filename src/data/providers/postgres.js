@@ -29,7 +29,10 @@ class PostgresDatabaseProvider extends DatabaseProvider {
       const sslOptions = caBase64
         ? {
             ca: Buffer.from(caBase64, 'base64').toString('utf-8'),
-            rejectUnauthorized: true
+            rejectUnauthorized: true,
+            // pg names the server only when the host is not an IP address. Without this, Node.js
+            // compares the certificate with "localhost".
+            host: connectionOptions.host
           }
         : { rejectUnauthorized: false }
 
@@ -58,13 +61,7 @@ class PostgresDatabaseProvider extends DatabaseProvider {
     }
     // Add SSL configuration to Sequelize if enabled
     if (useSSL) {
-      const caBase64 = config.get('database.postgres.sslCA', '')
-      sequelizeConfig.dialectOptions.ssl = caBase64
-        ? {
-            ca: Buffer.from(caBase64, 'base64').toString('utf-8'),
-            rejectUnauthorized: true
-          }
-        : { rejectUnauthorized: false }
+      sequelizeConfig.dialectOptions.ssl = connectionOptions.ssl
     }
 
     this.sequelize = new Sequelize(sequelizeConfig)

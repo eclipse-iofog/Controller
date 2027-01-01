@@ -62,7 +62,7 @@ Required 534, optional 438, excluded 0.
 | @emnapi/runtime | 1.11.0 | MIT | npm |
 | @emnapi/wasi-threads | 1.2.2 | MIT | npm |
 | @google-cloud/secret-manager | 7.2.0 | Apache-2.0 | npm |
-| @grpc/grpc-js | 1.14.5 | Apache-2.0 | npm |
+| @grpc/grpc-js | 1.14.6 | Apache-2.0 | npm |
 | @grpc/proto-loader | 0.8.1 | Apache-2.0 | npm |
 | @js-sdsl/ordered-map | 4.4.2 | MIT | npm |
 | @jsep-plugin/assignment | 1.3.0 | MIT | npm |
@@ -339,7 +339,7 @@ Required 534, optional 438, excluded 0.
 | jose | 4.15.9 | MIT | npm |
 | jose | 6.2.3 | MIT | npm |
 | jose | 6.2.9 | MIT | npm |
-| js-yaml | 4.3.2 | MIT | npm |
+| js-yaml | 4.3.3 | MIT | npm |
 | jsep | 1.4.0 | MIT | npm |
 | json-bigint | 1.0.0 | MIT | npm |
 | json-parse-better-errors | 1.0.2 | MIT | npm |
@@ -509,7 +509,7 @@ Required 534, optional 438, excluded 0.
 | tar-fs | 3.1.2 | MIT | npm |
 | tar-stream | 2.2.0 | MIT | npm |
 | tar-stream | 3.2.0 | MIT | npm |
-| tar | 8.1.9 | BlueOak-1.0.0 | npm |
+| tar | 8.2.3 | BlueOak-1.0.0 | npm |
 | teex | 1.0.1 | MIT | npm |
 | text-decoder | 1.2.7 | Apache-2.0 | npm |
 | thread-stream | 3.2.0 | MIT | npm |
@@ -544,7 +544,7 @@ Required 534, optional 438, excluded 0.
 | wordwrapjs | 5.1.1 | MIT | npm |
 | wrap-ansi | 7.0.0 | MIT | npm |
 | wrappy | 1.0.2 | ISC | npm |
-| ws | 8.23.3 | MIT | npm |
+| ws | 8.23.4 | MIT | npm |
 | wsl-utils | 1.0.1 | MIT | npm |
 | xregexp | 2.0.0 | MIT | npm |
 | xss-clean | 0.1.1 | MIT | npm |
