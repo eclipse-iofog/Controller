@@ -14891,7 +14891,27 @@
             "type": "string"
           },
           "gpsMode": {
-            "type": "string"
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "auto",
+              "dynamic",
+              "manual",
+              "off",
+              null
+            ],
+            "description": "auto finds the position by IP address, dynamic reads a GPS device. Coordinates without a mode set manual. In auto and dynamic mode the agent reports its position, and an update ignores coordinates."
+          },
+          "gpsDevice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Path of the GPS device on the agent, for dynamic mode."
+          },
+          "gpsScanFrequency": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "description": "Seconds between two position scans. With 0, a GPS device is not read."
           },
           "latitude": {
             "type": "number"
@@ -15225,6 +15245,29 @@
           },
           "longitude": {
             "type": "number"
+          },
+          "gpsMode": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "auto",
+              "dynamic",
+              "manual",
+              "off",
+              null
+            ],
+            "description": "auto finds the position by IP address, dynamic reads a GPS device. Coordinates without a mode set manual. In auto and dynamic mode the agent reports its position, and an update ignores coordinates."
+          },
+          "gpsDevice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Path of the GPS device on the agent, for dynamic mode."
+          },
+          "gpsScanFrequency": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "description": "Seconds between two position scans. With 0, a GPS device is not read."
           },
           "description": {
             "type": "string"
@@ -15594,6 +15637,25 @@
           "longitude": {
             "type": "number"
           },
+          "gpsMode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "dynamic",
+              "manual",
+              "off"
+            ],
+            "description": "auto finds the position by IP address, dynamic reads a GPS device. In manual and off mode, the coordinates are set by hand."
+          },
+          "gpsDevice": {
+            "type": "string",
+            "description": "Path of the GPS device on the agent, for dynamic mode."
+          },
+          "gpsScanFrequency": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Seconds between two position scans. With 0, a GPS device is not read."
+          },
           "logLevel": {
             "type": "string"
           },
@@ -15670,7 +15732,23 @@
             "type": "number"
           },
           "gpsMode": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "auto",
+              "dynamic",
+              "manual",
+              "off"
+            ],
+            "description": "auto finds the position by IP address, dynamic reads a GPS device. In manual and off mode, the coordinates are set by hand."
+          },
+          "gpsDevice": {
+            "type": "string",
+            "description": "Path of the GPS device on the agent, for dynamic mode."
+          },
+          "gpsScanFrequency": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Seconds between two position scans. With 0, a GPS device is not read."
           },
           "logLevel": {
             "type": "string"

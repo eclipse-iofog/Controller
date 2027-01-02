@@ -43,6 +43,8 @@ const Op = require('sequelize').Op
 const CertificateManager = require('../data/managers/certificate-manager')
 const CertificateService = require('./certificate-service')
 const logger = require('../logger')
+
+const GPS_MODES = ['auto', 'dynamic', 'manual', 'off']
 const ServiceManager = require('../data/managers/service-manager')
 const SecretManager = require('../data/managers/secret-manager')
 const vaultManager = require('../vault/vault-manager')
@@ -381,13 +383,12 @@ async function createFogEndPoint (fogData, isCLI, transaction) {
     }
   }
 
+  const gpsSettings = _resolveGpsSettings(fogData)
   let createFogData = {
     uuid: AppHelper.generateUUID(),
     name: fogData.name,
     location: fogData.location,
-    latitude: fogData.latitude,
-    longitude: fogData.longitude,
-    // gpsMode: fogData.latitude || fogData.longitude ? 'manual' : undefined,
+    ...gpsSettings,
     description: fogData.description,
     networkInterface: fogData.networkInterface,
     containerEngineUrl: fogData.containerEngineUrl,
@@ -412,19 +413,6 @@ async function createFogEndPoint (fogData, isCLI, transaction) {
     host: fogData.host,
     routerId: null,
     timeZone: fogData.timeZone
-  }
-
-  if ((fogData.latitude || fogData.longitude) && (fogData.gpsMode !== 'dynamic' && fogData.gpsMode !== 'off' && fogData.gpsMode !== 'auto')) {
-    createFogData.gpsMode = 'manual'
-  } else if (fogData.gpsMode === 'dynamic' && fogData.gpsDevice) {
-    createFogData.gpsMode = fogData.gpsMode
-    createFogData.gpsDevice = fogData.gpsDevice
-  } else if (!(fogData.latitude || fogData.longitude) && fogData.gpsMode === 'auto') {
-    createFogData.gpsMode = 'auto'
-  } else if (fogData.gpsMode === 'off') {
-    createFogData.gpsMode = 'off'
-  } else {
-    createFogData.gpsMode = undefined
   }
 
   createFogData = AppHelper.deleteUndefinedFields(createFogData)
@@ -496,6 +484,30 @@ async function createFogEndPoint (fogData, isCLI, transaction) {
   return { uuid: fog.uuid }
 }
 
+/**
+ * Returns the GPS fields of a create or update request. Fields that are not set are undefined.
+ * Clients send an empty string or null for a value that the agent does not have.
+ * A position without a mode means that it is set by hand.
+ */
+function _resolveGpsSettings (fogData) {
+  const hasPosition = Boolean(fogData.latitude || fogData.longitude)
+  const gpsMode = (fogData.gpsMode || '').trim().toLowerCase() || (hasPosition ? 'manual' : undefined)
+  if (gpsMode && !GPS_MODES.includes(gpsMode)) {
+    throw new Errors.ValidationError(AppHelper.formatMessage(ErrorMessages.INVALID_GPS_MODE, fogData.gpsMode))
+  }
+  return {
+    latitude: fogData.latitude,
+    longitude: fogData.longitude,
+    gpsMode,
+    gpsDevice: fogData.gpsDevice || undefined,
+    gpsScanFrequency: fogData.gpsScanFrequency ?? undefined
+  }
+}
+
+function _agentFindsPosition (gpsMode) {
+  return gpsMode === 'auto' || gpsMode === 'dynamic'
+}
+
 async function _setTags (fogModel, tagsArray, transaction) {
   if (tagsArray) {
     const tags = []
@@ -515,12 +527,11 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
 
   const queryFogData = { uuid: fogData.uuid }
 
+  const gpsSettings = _resolveGpsSettings(fogData)
   let updateFogData = {
     name: fogData.name,
     location: fogData.location,
-    latitude: fogData.latitude,
-    longitude: fogData.longitude,
-    // gpsMode: fogData.latitude || fogData.longitude ? 'manual' : undefined,
+    ...gpsSettings,
     description: fogData.description,
     networkInterface: fogData.networkInterface,
     containerEngineUrl: fogData.containerEngineUrl,
@@ -545,19 +556,6 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
     availableDiskThreshold: fogData.availableDiskThreshold,
     timeZone: fogData.timeZone
   }
-
-  if ((fogData.latitude || fogData.longitude) && (fogData.gpsMode !== 'dynamic' && fogData.gpsMode !== 'off' && fogData.gpsMode !== 'auto')) {
-    updateFogData.gpsMode = 'manual'
-  } else if (fogData.gpsMode === 'dynamic' && fogData.gpsDevice) {
-    updateFogData.gpsMode = fogData.gpsMode
-    updateFogData.gpsDevice = fogData.gpsDevice
-  } else if (!(fogData.latitude || fogData.longitude) && fogData.gpsMode === 'auto') {
-    updateFogData.gpsMode = 'auto'
-  } else if (fogData.gpsMode === 'off') {
-    updateFogData.gpsMode = 'off'
-  } else {
-    updateFogData.gpsMode = undefined
-  }
   updateFogData = AppHelper.deleteUndefinedFields(updateFogData)
 
   // Before the agent is read: this can wait for a delete, and the agent is gone after it.
@@ -569,6 +567,12 @@ async function updateFogEndPoint (fogData, isCLI, transaction) {
   }
   if (isDeleting) {
     throw new Errors.ConflictError(AppHelper.formatMessage(ErrorMessages.AGENT_IS_BEING_DELETED, oldFog.name))
+  }
+  if (_agentFindsPosition(gpsSettings.gpsMode || oldFog.gpsMode)) {
+    // The agent reports its position. The one in the request, for example from a YAML that was
+    // exported earlier, can be old.
+    delete updateFogData.latitude
+    delete updateFogData.longitude
   }
   if (updateFogData.name && updateFogData.name !== oldFog.name) {
     throw new Errors.ValidationError('Agent Resource Name is immutable')

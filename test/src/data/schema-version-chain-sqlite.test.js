@@ -152,7 +152,7 @@ describe('schema version chain (sqlite)', function () {
     const db = await openSqlite(dbPath)
     try {
       const versions = await sqliteAll(db, 'SELECT migration_version, seeder_version FROM SchemaVersion ORDER BY id')
-      expect(versions).to.have.length(5)
+      expect(versions).to.have.length(6)
       expect(versions[0].migration_version).to.equal('3.9.4')
       expect(versions[0].seeder_version).to.equal('3.9.4')
       expect(versions[1].migration_version).to.equal('3.9.7')
@@ -163,6 +163,8 @@ describe('schema version chain (sqlite)', function () {
       expect(versions[3].seeder_version).to.equal('3.9.7.2')
       expect(versions[4].migration_version).to.equal('3.9.7.3')
       expect(versions[4].seeder_version).to.equal('3.9.7.3')
+      expect(versions[5].migration_version).to.equal('3.9.7.4')
+      expect(versions[5].seeder_version).to.equal('3.9.7.4')
 
       const deleteClaimCols = await sqliteAll(db, 'PRAGMA table_info(NatsAccountDeleteClaims)')
       expect(deleteClaimCols.map((col) => col.name).sort()).to.deep.equal([
@@ -326,7 +328,7 @@ describe('schema version chain (sqlite)', function () {
     const after = await openSqlite(dbPath)
     try {
       const versions = await sqliteAll(after, 'SELECT migration_version, seeder_version FROM SchemaVersion ORDER BY id')
-      expect(versions).to.have.length(8)
+      expect(versions).to.have.length(9)
       expect(versions[0].migration_version).to.equal('3.8.0')
       expect(versions[0].seeder_version).to.equal('3.8.0')
       expect(versions[1].migration_version).to.equal('3.9.0')
@@ -343,6 +345,8 @@ describe('schema version chain (sqlite)', function () {
       expect(versions[6].seeder_version).to.equal('3.9.7.2')
       expect(versions[7].migration_version).to.equal('3.9.7.3')
       expect(versions[7].seeder_version).to.equal('3.9.7.3')
+      expect(versions[8].migration_version).to.equal('3.9.7.4')
+      expect(versions[8].seeder_version).to.equal('3.9.7.4')
 
       const architectures = await sqliteAll(after, 'SELECT id, name FROM Architectures ORDER BY id')
       expect(architectures).to.have.length(5)
@@ -420,8 +424,8 @@ describe('schema version chain (sqlite)', function () {
     const after = await openSqlite(dbPath)
     try {
       const schema = await sqliteGet(after, 'SELECT migration_version, seeder_version FROM SchemaVersion ORDER BY id DESC LIMIT 1')
-      expect(schema.migration_version).to.equal('3.9.7.3')
-      expect(schema.seeder_version).to.equal('3.9.7.3')
+      expect(schema.migration_version).to.equal('3.9.7.4')
+      expect(schema.seeder_version).to.equal('3.9.7.4')
       const table = await sqliteGet(after, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'NatsAccountDeleteClaims'")
       expect(table).to.not.equal(undefined)
     } finally {
@@ -465,7 +469,7 @@ describe('schema version chain (sqlite)', function () {
     const db = await openSqlite(dbPath)
     try {
       const versions = await sqliteAll(db, 'SELECT migration_version, seeder_version FROM SchemaVersion ORDER BY id')
-      expect(versions).to.have.length(5)
+      expect(versions).to.have.length(6)
       expect(versions[0].migration_version).to.equal('3.9.4')
       expect(versions[1].migration_version).to.equal('3.9.7')
       expect(versions[1].seeder_version).to.equal('3.9.7')
@@ -475,6 +479,8 @@ describe('schema version chain (sqlite)', function () {
       expect(versions[3].seeder_version).to.equal('3.9.7.2')
       expect(versions[4].migration_version).to.equal('3.9.7.3')
       expect(versions[4].seeder_version).to.equal('3.9.7.3')
+      expect(versions[5].migration_version).to.equal('3.9.7.4')
+      expect(versions[5].seeder_version).to.equal('3.9.7.4')
 
       const catalog = await sqliteAll(db, "SELECT name FROM CatalogItems WHERE category = 'SYSTEM' ORDER BY name")
       expect(catalog.map((row) => row.name)).to.deep.equal(['Debug', 'NATS', 'Router'])
