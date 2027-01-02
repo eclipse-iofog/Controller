@@ -359,6 +359,68 @@ describe('ioFog Service', () => {
       }, transaction)
     })
 
+    context('when the request has GPS settings', () => {
+      const exported = { latitude: 35.68123, longitude: 139.76712 }
+      const device = '/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_7_-_GPS_GNSS_Receiver-if00'
+      const cases = {
+        'keeps the position of the agent for an auto request with coordinates': {
+          stored: 'auto', request: { gpsMode: 'auto', ...exported }, saved: { gpsMode: 'auto' }
+        },
+        'changes a manual agent to auto although the request has coordinates': {
+          stored: 'manual', request: { gpsMode: 'auto', ...exported }, saved: { gpsMode: 'auto' }
+        },
+        'saves the device and the scan frequency': {
+          stored: 'auto',
+          request: { gpsMode: 'dynamic', gpsDevice: device, gpsScanFrequency: 10 },
+          saved: { gpsMode: 'dynamic', gpsDevice: device, gpsScanFrequency: 10 }
+        },
+        'saves dynamic without a device': {
+          stored: 'auto', request: { gpsMode: 'dynamic' }, saved: { gpsMode: 'dynamic' }
+        },
+        'saves the scan frequency 0 alone': {
+          stored: 'dynamic', request: { gpsScanFrequency: 0 }, saved: { gpsScanFrequency: 0 }
+        },
+        'saves coordinates in manual mode': {
+          stored: 'auto', request: { gpsMode: 'Manual', ...exported }, saved: { gpsMode: 'manual', ...exported }
+        },
+        'changes to manual for coordinates without a mode': {
+          stored: 'auto', request: exported, saved: { gpsMode: 'manual', ...exported }
+        },
+        'saves manual without coordinates, which keeps the position': {
+          stored: 'auto', request: { gpsMode: 'manual' }, saved: { gpsMode: 'manual' }
+        },
+        'saves coordinates in off mode': {
+          stored: 'auto', request: { gpsMode: 'off', ...exported }, saved: { gpsMode: 'off', ...exported }
+        },
+        'ignores values that are not set': {
+          stored: 'dynamic', request: { gpsMode: '', gpsDevice: '', gpsScanFrequency: null }, saved: {}
+        }
+      }
+      for (const [name, { stored, request, saved }] of Object.entries(cases)) {
+        it(name, async () => {
+          ioFogManager.findOne.withArgs({ uuid }).resolves({ ...oldFog, gpsMode: stored })
+          await ioFogService.updateFogEndPoint({ uuid, ...request }, isCLI, transaction)
+          const update = ioFogManager.update.firstCall.args[1]
+          const gpsFields = ['latitude', 'longitude', 'gpsMode', 'gpsDevice', 'gpsScanFrequency']
+          const actual = Object.fromEntries(Object.entries(update).filter(([key, value]) => gpsFields.includes(key) && value !== undefined))
+          expect(actual).to.deep.equal(saved)
+        })
+      }
+
+      it('refuses an unknown mode', async () => {
+        await expect(ioFogService.updateFogEndPoint({ uuid, gpsMode: 'satellite' }, isCLI, transaction))
+          .to.be.rejectedWith(Errors.ValidationError, /Invalid GPS mode 'satellite'/)
+        expect(ioFogManager.update).to.not.have.been.called
+      })
+
+      it('accepts null in the schema and refuses a negative scan frequency', async () => {
+        Validator.validate.restore()
+        await Validator.validate({ uuid, gpsMode: null, gpsDevice: null, gpsScanFrequency: null }, Validator.schemas.iofogUpdate)
+        await expect(Validator.validate({ uuid, gpsScanFrequency: -1 }, Validator.schemas.iofogUpdate))
+          .to.be.rejectedWith(Errors.ValidationError)
+      })
+    })
+
     it('refuses a change while the agent is being deleted', async () => {
       FogPlatformStatusManager.lockAndCheckDeleting.resolves(true)
       await expect(ioFogService.updateFogEndPoint(fogData, isCLI, transaction))
