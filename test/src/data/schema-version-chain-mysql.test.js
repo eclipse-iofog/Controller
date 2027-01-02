@@ -47,9 +47,13 @@ describe('schema version chain (mysql)', function () {
 
     expect(statements).to.deep.equal(LARGE_COLUMNS.map(([table, column, nullable]) =>
       `ALTER TABLE ${table} MODIFY COLUMN ${column} LONGTEXT${nullable ? '' : ' NOT NULL'};`
-    ))
-    expect(migrationVersion).to.equal('3.9.7.3')
-    expect(seederVersion).to.equal('3.9.7.3')
+    ).concat([
+      'ALTER TABLE Fogs MODIFY COLUMN latitude DOUBLE;',
+      'ALTER TABLE Fogs MODIFY COLUMN longitude DOUBLE;',
+      'ALTER TABLE Fogs MODIFY COLUMN gps_device TEXT;'
+    ]))
+    expect(migrationVersion).to.equal('3.9.7.4')
+    expect(seederVersion).to.equal('3.9.7.4')
   })
 
   function databaseThatRefusesDefault (statements, codeWithoutStrict) {

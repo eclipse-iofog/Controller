@@ -34,11 +34,11 @@ module.exports = (sequelize, DataTypes) => {
       defaultValue: 60
     },
     latitude: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.DOUBLE,
       field: 'latitude'
     },
     longitude: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.DOUBLE,
       field: 'longitude'
     },
     description: {

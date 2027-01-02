@@ -89,6 +89,7 @@ module.exports = {
   DUPLICATE_SYSTEM_FOG: 'There already is a system fog',
   INVALID_ROUTER_MODE: 'Invalid router mode \'{}\'',
   INVALID_NATS_MODE: 'Invalid NATS mode \'{}\'',
+  INVALID_GPS_MODE: 'Invalid GPS mode \'{}\': must be one of auto, dynamic, manual, off',
   INVALID_SYSTEM_CHANGE: 'System fog can\'t be changed',
   RESERVED_NATS_HUB_POD_NAME: 'Agent name \'{}\' is reserved on a Kubernetes control plane: the NATS hub pods use the names nats-<number>',
   INVALID_SYSTEM_FOG_KUBERNETES: 'System fog can\'t be created when ControlPlane is Kubernetes',

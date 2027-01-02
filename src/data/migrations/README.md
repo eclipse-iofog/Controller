@@ -22,11 +22,12 @@ install picks it up after the baseline.
 | 3.9.7.1 | `db_migration_*_v3.9.7.1.sql` | none |
 | 3.9.7.2 | `db_migration_*_v3.9.7.2.sql` | none |
 | 3.9.7.3 | `db_migration_*_v3.9.7.3.sql` | none |
+| 3.9.7.4 | `db_migration_*_v3.9.7.4.sql` | none |
 
 ## Upgrade from 3.8.0
 
-Existing 3.8.0 databases apply **incremental** 3.9.0 migrate-then-seed, then **3.9.3**, then **3.9.4**, then **3.9.7**, then **3.9.7.1**, then **3.9.7.2**, then **3.9.7.3**.
-Do **not** edit a version file once it is in a release or a release candidate (`db_*_v3.8.0.sql` through `db_*_v3.9.7.2.sql` today). The incremental 3.9.0
+Existing 3.8.0 databases apply **incremental** 3.9.0 migrate-then-seed, then **3.9.3**, then **3.9.4**, then **3.9.7**, then **3.9.7.1**, then **3.9.7.2**, then **3.9.7.3**, then **3.9.7.4**.
+Do **not** edit a version file once it is in a release or a release candidate (`db_*_v3.8.0.sql` through `db_*_v3.9.7.3.sql` today). The incremental 3.9.0
 migration drops architecture HAL/BLE foreign keys before deleting HAL/RESTBlue catalog rows.
 The 3.9.3 step adds nullable `supplemental_groups` on `Microservices` only.
 The 3.9.4 step adds `image_pull_status` on `MicroserviceStatuses`.
@@ -38,6 +39,8 @@ The 3.9.7.2 step looks for the local AMQP listener of a router under the uuid of
 the uuid of the agent, so this step changes nothing. It stays because v3.9.7-rc.5 databases already have it.
 The 3.9.7.3 step binds that listener (`<agent uuid>-amqp`) of existing routers to `127.0.0.1`. It is a data update, not a schema
 change. It touches only this listener, and only where it still has the address `0.0.0.0`, so it is safe to run more than once.
+The 3.9.7.4 step changes `Fogs.latitude` and `Fogs.longitude` to `DOUBLE` on MySQL and MariaDB, and `Fogs.gps_device` to `TEXT` on
+MySQL, MariaDB and PostgreSQL. It changes nothing on SQLite.
 
 A version without a seeder file has no seed data. The runner records its seeder version anyway.
 
@@ -54,6 +57,7 @@ Never apply baseline 3.9.4 and the 3.8 chain on the same database.
 | 3.9.7.1 | `db_migration_*_v3.9.7.1.sql` | none |
 | 3.9.7.2 | `db_migration_*_v3.9.7.2.sql` | none |
 | 3.9.7.3 | `db_migration_*_v3.9.7.3.sql` | none |
+| 3.9.7.4 | `db_migration_*_v3.9.7.4.sql` | none |
 
 Greenfield only vs pre-3.8: wipe the data directory or database before upgrading from pre-3.8 builds.
 There is no v3.7→v3.8 incremental migrator.
